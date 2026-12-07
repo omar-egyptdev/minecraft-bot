@@ -39,7 +39,7 @@ The owner can also send mode help, mode fight, inventory, or survival in the con
 
 ## Current behavior
 
-- Help Mode blocks autonomous combat, player chasing, ender pearls, and generic held-item activation. Explicit /follow tracks only the configured owner, stops at unknown/hazardous footing, never sprints, and pauses beyond 20 blocks.
+- Help Mode blocks autonomous combat, player chasing, ender pearls, and generic held-item activation. Explicit /follow uses a bounded internal grid pathfinder to track only the configured owner within 20 blocks. It routes around known solid obstacles, refuses unknown/hazardous blocks and gaps, supports only flat or one-block steps, and never sprints.
 - Inventory inspection is read-only.
 - Equipment advice ranks available armor and non-combat tools by material tier. /equip <role> can equip the best available armor/tool after an explicit owner request and verifies the resulting equipment slot. Swords, bows, and shields remain Fight Mode equipment.
 - Recipe planning checks registry recipes, current ingredients, and nearby crafting-table requirements. /craft executes only after an explicit owner request, selects a recipe with verifiable ingredient metadata, blocks protected/rare ingredients by default, and verifies the inventory increase. If ingredient metadata is missing or unknown, crafting fails closed. Recipes that consume recognized protected/rare ingredients are queued for explicit approval and require a separate `/run <task-id>` action; missing or unknown ingredient metadata still cannot be approved around.
@@ -57,7 +57,7 @@ The owner can also send mode help, mode fight, inventory, or survival in the con
 - Common food in the main inventory is not moved automatically; the owner must explicitly request /organize food or ask the bot to move ordinary food to the hotbar.
 - Persistent memory is stored as bounded JSONL in memory/help-memory.jsonl; only explicit owner requests create notes, and obvious credentials/secrets are rejected.
 - The task planner validates permissions, supports approval/cancellation, serializes execution, and requires a verified postcondition before marking a task complete. Verified executors are wired for equipment, safe crafting, one-stack food organization, protected-stack-safe inventory sorting, separately approved blueprint placement, rare-ingredient crafting, chest transfers, and exact-count item disposal.
-- Chest transfers and exact-count item disposal require approval plus a separate run action. Crafting requires fully identified ingredients; protected/rare ingredients require approval plus a separate run action. Build placement also requires a second explicit run action after approval. Help Mode owner-follow is a conservative direct-movement fallback, not full pathfinding.
+- Chest transfers and exact-count item disposal require approval plus a separate run action. Crafting requires fully identified ingredients; protected/rare ingredients require approval plus a separate run action. Build placement also requires a second explicit run action after approval. Help Mode owner-follow uses a bounded internal grid pathfinder; it is deliberately limited to flat/one-block-step terrain and has not yet been validated on the live MineBerry server.
 - The emergency stop cancels queued/active task records and releases movement controls. It cannot roll back a Minecraft action packet already sent to the server; an in-flight craft or inventory transaction may still finish.
 
 ## Configuration
