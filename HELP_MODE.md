@@ -15,6 +15,7 @@ Help Mode is a separate behavior profile inside the existing bot. Fight Mode rem
 | `/tool block <name>` | Recommend a tool for a block |
 | `/tool task <text>` | Recommend a tool for a task |
 | `/around` | Inspect nearby entities, workstations, storage, ores, and hazards |
+| `/organize` | Suggest safe inventory organization without moving items |
 | `/memory` | Show recent persistent owner-approved notes |
 | `/remember <text>` | Save an owner-approved note while in Help Mode |
 | `/help stop` | Emergency-stop Help Mode work and movement |
@@ -30,6 +31,8 @@ The owner can also send `mode help`, `mode fight`, `inventory`, or `survival` in
 - Recipe planning checks registry recipes, current ingredients, and nearby crafting-table requirements. It is read-only; no items are crafted yet.
 - Tool advice recommends a suitable pickaxe, axe, shovel, or hoe based on a known block category or task.
 - Nearby-world inspection is a bounded local scan of visible entities and selected block groups, not a full map.
+- Inventory organization produces suggestions only; it does not move or drop items.
+- The AI can validate and preview a blueprint of up to 256 safe blocks, check inventory shortages, and require owner approval. It does not place blocks yet.
 - Hunger is monitored. When enabled, Help Mode may eat common food found in the hotbar.
 - Golden apples and enchanted golden apples are treated as protected/rare items and are never automatically consumed by Help Mode.
 - Common food in the main inventory is reported but is not moved into the hotbar automatically.
