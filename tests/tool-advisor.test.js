@@ -24,6 +24,7 @@ test('task advisor maps common resource tasks to tools', () => {
     assert.equal(recommendToolForTask('chop down a tree', items, recommendEquipment).tool, 'axe');
     assert.equal(recommendToolForTask('mine some iron ore', items, recommendEquipment).tool, 'pickaxe');
     assert.equal(recommendToolForTask('farm wheat', items, recommendEquipment).tool, 'hoe');
+    assert.equal(recommendToolForTask('farm wheat', items, recommendEquipment).item, 'iron_hoe');
 });
 
 test('unknown blocks and tasks do not receive invented tool advice', () => {
