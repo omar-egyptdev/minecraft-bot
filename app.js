@@ -12,7 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const { createRequire } = require('module');
 const { uIOhook, UiohookKey } = require('uiohook-napi');
-const { createHelpMode, createInventorySnapshot, recommendEquipment, assessSurvival, MemoryStore, planCrafting, recommendToolForBlock, recommendToolForTask, createWorldSnapshot, planInventoryOrganization, previewBlueprint, equipBestItem, isExplicitEquipRequest, recommendHelpEquipment, assessItemUse, executeCrafting, isExplicitCraftRequest, ACTIONS } = require('./help');
+const { createHelpMode, createInventorySnapshot, recommendEquipment, assessSurvival, MemoryStore, planCrafting, recommendToolForBlock, recommendToolForTask, createWorldSnapshot, planInventoryOrganization, previewBlueprint, equipBestItem, isExplicitEquipRequest, recommendHelpEquipment, assessItemUse, executeCrafting, isExplicitCraftRequest, moveCommonFoodToHotbar, isExplicitFoodOrganizationRequest, ACTIONS } = require('./help');
 
 // ============================================
 // CONFIGURATION (.env)
@@ -1268,6 +1268,30 @@ async function executeCraftTask(itemName, count = 1) {
     });
 }
 
+function executeFoodOrganizationTask() {
+    if (currentMode !== 'help') return { ok: false, reason: 'Switch to Help Mode before organizing inventory.' };
+    if (!spawned || !bot || !bot.entity) return { ok: false, reason: 'Bot is not connected.' };
+    if (helpMode.queue.list({ includeTerminal: false }).length) {
+        return { ok: false, reason: 'Another Help Mode task is pending; finish or cancel it first.' };
+    }
+    const authorization = helpMode.authorize(ACTIONS.ORGANIZE_INVENTORY, { ownerRequested: true });
+    if (!authorization.allowed) return { ok: false, reason: authorization.reason };
+
+    const planned = helpMode.planTask({
+        action: ACTIONS.ORGANIZE_INVENTORY,
+        description: 'Move one ordinary food stack into an empty hotbar slot',
+        payload: {}
+    }, { ownerRequested: true });
+    if (!planned.ok) return planned;
+
+    return helpMode.executeNextTask({
+        [ACTIONS.ORGANIZE_INVENTORY]: async () => {
+            const result = await moveCommonFoodToHotbar(bot);
+            return { ...result, verified: result.verified === true };
+        }
+    });
+}
+
 function executeEquipTask(role) {
     if (currentMode !== 'help') return { ok: false, reason: 'Switch to Help Mode before equipping gear.' };
     if (!spawned || !bot || !bot.entity) return { ok: false, reason: 'Bot is not connected.' };
@@ -1525,6 +1549,14 @@ const AI_TOOLS = [
         function: {
             name: 'plan_inventory_organization',
             description: 'Analyze the current inventory and suggest safe organization improvements without moving or dropping items.',
+            parameters: { type: 'object', properties: {}, additionalProperties: false }
+        }
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'organize_food_hotbar',
+            description: 'Move one ordinary food stack from the main inventory into an empty hotbar slot only when the owner explicitly asks. Never swaps occupied slots or drops items; verifies the move.',
             parameters: { type: 'object', properties: {}, additionalProperties: false }
         }
     },
@@ -1879,7 +1911,7 @@ async function executeAiTool(name, args = {}, fromOwner = true, ownerMessage = n
     if (currentMode !== 'help' && ['recall_memory', 'remember_note'].includes(name)) {
         return { ok: false, message: 'Persistent Help Mode memory is only available in Help Mode.' };
     }
-    if (currentMode === 'help' && !['get_game_state', 'get_inventory', 'recommend_equipment', 'assess_survival', 'recall_memory', 'remember_note', 'plan_crafting', 'craft_item', 'recommend_tool', 'inspect_surroundings', 'plan_inventory_organization', 'preview_blueprint', 'assess_item_use', 'list_tasks', 'approve_task', 'cancel_task', 'equip_best_item', 'look_at_player', 'send_owner_message'].includes(name)) {
+    if (currentMode === 'help' && !['get_game_state', 'get_inventory', 'recommend_equipment', 'assess_survival', 'recall_memory', 'remember_note', 'plan_crafting', 'craft_item', 'recommend_tool', 'inspect_surroundings', 'plan_inventory_organization', 'organize_food_hotbar', 'preview_blueprint', 'assess_item_use', 'list_tasks', 'approve_task', 'cancel_task', 'equip_best_item', 'look_at_player', 'send_owner_message'].includes(name)) {
         return { ok: false, message: `${name} is not enabled in Help Mode yet. This action is blocked until its safe Help Mode handler is available.` };
     }
     if (!spawned || !bot.entity) return { ok: false, message: 'Bot is not connected.' };
@@ -1926,6 +1958,12 @@ async function executeAiTool(name, args = {}, fromOwner = true, ownerMessage = n
 
         case 'plan_inventory_organization':
             return planInventoryOrganization(createInventorySnapshot(bot));
+
+        case 'organize_food_hotbar':
+            if (!fromOwner || !isExplicitFoodOrganizationRequest(ownerMessage)) {
+                return { ok: false, reason: 'An explicit owner request to move ordinary food to the hotbar is required.' };
+            }
+            return executeFoodOrganizationTask();
 
         case 'preview_blueprint':
             return previewBlueprint(args.blueprint, createInventorySnapshot(bot), bot.registry || {});
@@ -2052,7 +2090,7 @@ async function runAiRequest(reason, ownerMessage = null) {
         ];
 
         const fromOwner = Boolean(ownerMessage);
-        const helpAllowedTools = new Set(['get_game_state', 'get_inventory', 'recommend_equipment', 'assess_survival', 'recall_memory', 'remember_note', 'plan_crafting', 'craft_item', 'recommend_tool', 'inspect_surroundings', 'plan_inventory_organization', 'preview_blueprint', 'assess_item_use', 'list_tasks', 'approve_task', 'cancel_task', 'equip_best_item', 'look_at_player', 'send_owner_message']);
+        const helpAllowedTools = new Set(['get_game_state', 'get_inventory', 'recommend_equipment', 'assess_survival', 'recall_memory', 'remember_note', 'plan_crafting', 'craft_item', 'recommend_tool', 'inspect_surroundings', 'plan_inventory_organization', 'organize_food_hotbar', 'preview_blueprint', 'assess_item_use', 'list_tasks', 'approve_task', 'cancel_task', 'equip_best_item', 'look_at_player', 'send_owner_message']);
         const toolList = currentMode === 'help'
             ? AI_TOOLS.filter(tool => helpAllowedTools.has(tool.function.name))
             : (fromOwner
@@ -2354,6 +2392,7 @@ function printHelp() {
 /tool task <text>   Recommend a tool for a task
 /around              Inspect nearby entities, blocks, and hazards
 /organize            Suggest safe inventory organization
+/organize food       Move one ordinary food stack to an empty hotbar slot
 /tasks               List active Help Mode tasks
 /approve <task-id>   Approve a pending task
 /cancel <task-id>    Cancel a task
@@ -2411,6 +2450,10 @@ function sendCommand(command) {
     if (normalized === 'survival') return printSurvivalAssessment();
     if (normalized === 'memory') return printMemory();
     if (normalized === 'around') return printAround();
+    if (normalized === 'organize food') {
+        if (currentMode !== 'help') return log('[INVENTORY] Switch to Help Mode before organizing inventory.');
+        return executeFoodOrganizationTask().then(result => log(result.ok ? '[INVENTORY] ' + JSON.stringify(result.result || result) : '[INVENTORY] ' + result.reason));
+    }
     if (normalized === 'organize') return printOrganizationPlan();
     if (normalized.startsWith('item ')) return printItemAdvice(value.replace(/^\/?item\s+/i, '').trim());
     if (normalized === 'tasks') return printTasks();
