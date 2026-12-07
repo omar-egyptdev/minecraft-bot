@@ -77,3 +77,47 @@ test('food organization requires explicit positive owner intent', () => {
     assert.equal(isExplicitFoodOrganizationRequest("don't move food to the hotbar"), false);
     assert.equal(isExplicitFoodOrganizationRequest('show me my food'), false);
 });
+
+const { moveCommonFoodToHotbar, isExplicitFoodOrganizationRequest } = require('../help/organization');
+
+test('food organization moves exactly one common stack into an empty hotbar slot and verifies it', async () => {
+    const slots = Array(46).fill(null);
+    slots[10] = { type: 297, name: 'bread', count: 3 };
+    const bot = {
+        inventory: { slots },
+        async moveSlotItem(source, destination) {
+            slots[destination] = slots[source];
+            slots[source] = null;
+        }
+    };
+    const result = await moveCommonFoodToHotbar(bot);
+    assert.equal(result.ok, true);
+    assert.equal(result.verified, true);
+    assert.equal(result.sourceSlot, 10);
+    assert.equal(result.destinationSlot, 36);
+    assert.equal(slots[10], null);
+    assert.equal(slots[36].name, 'bread');
+});
+
+test('food organization never swaps occupied hotbar slots or moves protected food', async () => {
+    const fullSlots = Array(46).fill(null);
+    fullSlots[10] = { type: 297, name: 'bread', count: 3 };
+    for (let slot = 36; slot <= 44; slot++) fullSlots[slot] = { name: 'stone', count: 1 };
+    const fullBot = { inventory: { slots: fullSlots }, moveSlotItem: async () => { throw new Error('must not run'); } };
+    const fullResult = await moveCommonFoodToHotbar(fullBot);
+    assert.equal(fullResult.ok, false);
+    assert.match(fullResult.reason, /no empty slot/i);
+
+    const rareSlots = Array(46).fill(null);
+    rareSlots[10] = { type: 322, name: 'golden_apple', count: 1 };
+    const rareBot = { inventory: { slots: rareSlots }, moveSlotItem: async () => { throw new Error('must not run'); } };
+    const rareResult = await moveCommonFoodToHotbar(rareBot);
+    assert.equal(rareResult.ok, false);
+    assert.match(rareResult.reason, /ordinary food stack/i);
+});
+
+test('food organization requires explicit owner intent', () => {
+    assert.equal(isExplicitFoodOrganizationRequest('please move food to the hotbar'), true);
+    assert.equal(isExplicitFoodOrganizationRequest("don't move food to the hotbar"), false);
+    assert.equal(isExplicitFoodOrganizationRequest('what food should I move to the hotbar?'), false);
+});
