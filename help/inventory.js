@@ -21,6 +21,7 @@ const MATERIAL_RANK = Object.freeze({
     iron: 5,
     chainmail: 4,
     gold: 3,
+    golden: 3,
     stone: 2,
     leather: 1,
     wood: 0,
@@ -48,7 +49,7 @@ function classifyItem(item) {
     if (!name) return { name: '', category: 'unknown', isCommonFood: false, isProtected: false };
 
     let category = 'other';
-    if (COMMON_FOOD.has(name)) category = 'food';
+    if (FOOD_ITEMS.has(name)) category = 'food';
     else if (/(?:helmet|chestplate|leggings|boots)$/.test(name)) category = 'armor';
     else if (/(?:sword|pickaxe|axe|shovel|hoe)$/.test(name)) category = 'tool';
     else if (/(?:potion|splash_potion|lingering_potion)$/.test(name)) category = 'potion';
@@ -141,14 +142,13 @@ function createInventorySnapshot(bot) {
         });
     }
 
-    const rawItems = slots.slice(5).filter(Boolean);
     return {
         available: true,
         itemStacks: items.length,
         totalItems,
         items,
         categories,
-        recommendations: recommendEquipment(rawItems)
+        recommendations: recommendEquipment(items)
     };
 }
 
