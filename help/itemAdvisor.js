@@ -1,6 +1,7 @@
 'use strict';
 
 const { classifyItem, COMMON_FOOD, PROTECTED_ITEMS, recommendEquipment } = require('./inventory');
+const { inspectPotionEffects } = require('./potions');
 
 const BLOCK_ITEMS = new Set(['stone', 'dirt', 'grass_block', 'cobblestone', 'deepslate', 'netherrack', 'end_stone', 'sand', 'red_sand', 'gravel', 'glass', 'obsidian', 'clay', 'bricks', 'bookshelf', 'oak_planks', 'spruce_planks', 'birch_planks', 'jungle_planks', 'acacia_planks', 'dark_oak_planks']);
 
@@ -91,11 +92,16 @@ function assessItemUse(requestedName, inventorySnapshot, context = {}) {
     }
 
     if (classification.category === 'potion') {
+        const potionEffects = inspectPotionEffects({
+            name,
+            potionData: item.potionData || null
+        });
         return {
             ...base,
             recommendation: 'inspect_effect_before_use',
             requiresApproval: true,
-            reason: 'Potion effects cannot be safely inferred from the item name alone. Help Mode will not drink or throw an unidentified potion.'
+            potionEffects,
+            reason: potionEffects.reason
         };
     }
 
