@@ -60,3 +60,111 @@ test('crafting plan reports missing ingredients when recipe exists', () => {
     assert.equal(result.availableRecipes, 1);
     assert.match(result.reason, /enough ingredients/i);
 });
+
+
+const { executeCrafting, isExplicitCraftRequest } = require('../help/crafting');
+
+function executableBot(options = {}) {
+    const recipe = options.recipe || {
+        result: { id: 1, count: 4 },
+        requiresTable: false,
+        delta: [{ id: 5, count: -2 }, { id: 1, count: 4 }]
+    };
+    const slots = Array(46).fill(null);
+    if (options.ingredient) slots[9] = options.ingredient;
+    if (options.protectedItem) slots[10] = options.protectedItem;
+    let craftCalls = 0;
+    const bot = {
+        entity: {},
+        inventory: { slots },
+        registry: {
+            itemsByName: {
+                stick: { id: 1, name: 'stick' },
+                oak_planks: { id: 5, name: 'oak_planks' },
+                diamond: { id: 3, name: 'diamond' },
+                diamond_pickaxe: { id: 2, name: 'diamond_pickaxe' }
+            },
+            items: {
+                1: { id: 1, name: 'stick' },
+                2: { id: 2, name: 'diamond_pickaxe' },
+                3: { id: 3, name: 'diamond' },
+                5: { id: 5, name: 'oak_planks' }
+            },
+            blocksByName: { crafting_table: { id: 58 } }
+        },
+        findBlock: () => null,
+        recipesFor: () => options.noRecipe ? [] : [recipe],
+        recipesAll: () => options.noRecipe ? [] : [recipe],
+        async craft(selected, count) {
+            craftCalls++;
+            if (options.noOutput) return;
+            const existing = bot.inventory.slots.find(item => item?.type === 1);
+            if (existing) existing.count += selected.result.count * count;
+            else bot.inventory.slots[11] = {
+                type: 1, name: 'stick', count: selected.result.count * count
+            };
+        },
+        get craftCalls() { return craftCalls; }
+    };
+    return bot;
+}
+
+test('craft execution uses a verified safe recipe and checks resulting inventory', async () => {
+    const bot = executableBot({ ingredient: { type: 5, name: 'oak_planks', count: 2 } });
+    const result = await executeCrafting(bot, 'stick', 3);
+    assert.equal(result.ok, true);
+    assert.equal(result.verified, true);
+    assert.equal(result.produced, 4);
+    assert.equal(result.craftApplications, 1);
+    assert.equal(bot.craftCalls, 1);
+});
+
+test('craft execution refuses recipes that consume protected rare ingredients', async () => {
+    const recipe = {
+        result: { id: 2, count: 1 },
+        delta: [{ id: 3, count: -3 }, { id: 2, count: 1 }]
+    };
+    const bot = executableBot({
+        recipe,
+        ingredient: { type: 5, name: 'oak_planks', count: 2 },
+        protectedItem: { type: 3, name: 'diamond', count: 3 }
+    });
+    const result = await executeCrafting(bot, 'diamond_pickaxe', 1);
+    assert.equal(result.ok, false);
+    assert.equal(result.requiresApproval, true);
+    assert.equal(bot.craftCalls, 0);
+    assert.match(result.reason, /protected or rare ingredients/);
+});
+
+test('craft execution fails closed when recipe input metadata is missing or unknown', async () => {
+    const missing = executableBot({ recipe: { result: { id: 1, count: 4 } } });
+    const missingResult = await executeCrafting(missing, 'stick', 1);
+    assert.equal(missingResult.ok, false);
+    assert.equal(missing.craftCalls, 0);
+
+    const unknown = executableBot({
+        recipe: { result: { id: 1, count: 4 }, delta: [{ id: 999, count: -1 }, { id: 1, count: 4 }] }
+    });
+    const unknownResult = await executeCrafting(unknown, 'stick', 1);
+    assert.equal(unknownResult.ok, false);
+    assert.equal(unknown.craftCalls, 0);
+});
+
+test('craft execution does not report success unless inventory increase is verified', async () => {
+    const bot = executableBot({
+        ingredient: { type: 5, name: 'oak_planks', count: 2 },
+        noOutput: true
+    });
+    const result = await executeCrafting(bot, 'stick', 1);
+    assert.equal(result.ok, false);
+    assert.equal(result.verified, false);
+    assert.equal(bot.craftCalls, 1);
+});
+
+test('craft request validator requires an explicit request for the exact item', () => {
+    assert.equal(isExplicitCraftRequest('please craft 4 sticks', 'sticks'), true);
+    assert.equal(isExplicitCraftRequest('make oak planks', 'oak_planks'), true);
+    assert.equal(isExplicitCraftRequest('how do I craft sticks?', 'sticks'), false);
+    assert.equal(isExplicitCraftRequest('do not craft sticks', 'sticks'), false);
+    assert.equal(isExplicitCraftRequest('craft a diamond pickaxe', 'stick'), false);
+});
