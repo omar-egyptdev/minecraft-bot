@@ -12,7 +12,7 @@ const { planInventoryOrganization } = require('./organization');
 const { validateBlueprint, previewBlueprint } = require('./blueprint');
 const { planTask, approveTask, cancelTask, executeNextTask } = require('./taskPlanner');
 const { assessItemUse } = require('./itemAdvisor');
-const { equipBestItem, DESTINATION_BY_ROLE, isExplicitEquipRequest } = require('./equipment');
+const { equipBestItem, DESTINATION_BY_ROLE, isExplicitEquipRequest, recommendHelpEquipment } = require('./equipment');
 
 function createHelpMode(options = {}) {
     const queue = new TaskQueue({ maxTasks: options.maxTasks });
@@ -75,5 +75,6 @@ module.exports = {
     equipBestItem,
     DESTINATION_BY_ROLE,
     isExplicitEquipRequest,
+    recommendHelpEquipment,
     createHelpMode
 };
