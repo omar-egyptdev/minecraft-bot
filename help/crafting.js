@@ -102,7 +102,9 @@ const PROTECTED_INGREDIENTS = new Set([
     'diamond', 'diamond_block', 'emerald', 'emerald_block',
     'enchanted_golden_apple', 'elytra', 'golden_apple',
     'nether_star', 'netherite_ingot', 'netherite_block',
-    'netherite_scrap', 'totem_of_undying', 'beacon'
+    'netherite_scrap', 'totem_of_undying', 'beacon',
+    'shulker_shell', 'heart_of_the_sea', 'nautilus_shell',
+    'dragon_egg', 'echo_shard', 'disc_fragment_5'
 ]);
 
 function listInventoryItems(bot) {
