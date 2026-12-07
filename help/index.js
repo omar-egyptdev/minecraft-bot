@@ -13,6 +13,7 @@ const { validateBlueprint, previewBlueprint } = require('./blueprint');
 const { planTask, approveTask, cancelTask, executeNextTask } = require('./taskPlanner');
 const { assessItemUse } = require('./itemAdvisor');
 const { inspectPotionEffects } = require('./potions');
+const { validateBuildEnvironment, placeBlueprintBatch, MAX_BUILD_PLACEMENTS } = require('./build');
 const { equipBestItem, DESTINATION_BY_ROLE, isExplicitEquipRequest, recommendHelpEquipment } = require('./equipment');
 
 function createHelpMode(options = {}) {
@@ -59,6 +60,9 @@ module.exports = {
     assessSurvival,
     assessItemUse,
     inspectPotionEffects,
+    validateBuildEnvironment,
+    placeBlueprintBatch,
+    MAX_BUILD_PLACEMENTS,
     MemoryStore,
     MEMORY_TYPES,
     planCrafting,
