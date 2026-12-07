@@ -212,7 +212,7 @@ async function sortInventorySafely(bot) {
         (expected.metadata === undefined || actual.metadata === expected.metadata));
     async function move(from, to, expected) {
         await bot.moveSlotItem(from, to);
-        const actual = slots[to] ? { name: slots[to].name, count: slots[to].count, type: slots[to].type } : null;
+        const actual = slots[to] ? { name: slots[to].name, count: slots[to].count, type: slots[to].type, metadata: slots[to].metadata } : null;
         if (!same(actual, expected) || slots[from]) {
             throw new Error('Inventory move could not be verified; stopped before further changes.');
         }
@@ -235,7 +235,7 @@ async function sortInventorySafely(bot) {
                 throw new Error('The expected sorted stack could not be located; sorting stopped.');
             }
             const sourceItem = slots[sourceSlot];
-            const sourceExpected = { name: sourceItem.name, count: sourceItem.count, type: sourceItem.type };
+            const sourceExpected = { name: sourceItem.name, count: sourceItem.count, type: sourceItem.type, metadata: sourceItem.metadata };
             if (!targetItem) {
                 await move(sourceSlot, targetSlot, sourceExpected);
             } else {
@@ -243,7 +243,7 @@ async function sortInventorySafely(bot) {
                 if (buffer === undefined) {
                     throw new Error('No empty main-inventory slot is available as a safe swap buffer. Nothing further was moved.');
                 }
-                const targetExpected = { name: targetItem.name, count: targetItem.count, type: targetItem.type };
+                const targetExpected = { name: targetItem.name, count: targetItem.count, type: targetItem.type, metadata: targetItem.metadata };
                 await move(targetSlot, buffer, targetExpected);
                 await move(sourceSlot, targetSlot, sourceExpected);
                 await move(buffer, sourceSlot, targetExpected);
