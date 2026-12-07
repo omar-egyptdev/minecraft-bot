@@ -31,15 +31,19 @@ test('nearby block scan is bounded and returns known block names', () => {
         findBlocks(options) {
             assert.equal(options.maxDistance, 12);
             assert.ok(Array.isArray(options.matching));
-            return [{ x: 2, y: 64, z: 0 }];
+            return options.matching.includes(58)
+                ? [{ x: 2, y: 64, z: 0 }]
+                : (options.matching.includes(54) ? [{ x: 4, y: 64, z: 0 }] : []);
         },
         blockAt(position) {
-            return position.x === 2 ? { name: 'crafting_table' } : null;
+            if (position.x === 2) return { name: 'crafting_table' };
+            if (position.x === 4) return { name: 'chest' };
+            return null;
         }
     };
     const result = createWorldSnapshot(bot, { maxDistance: 12, countPerGroup: 1 });
     assert.equal(result.nearbyBlocks.workstations[0].name, 'crafting_table');
-    assert.equal(result.nearbyBlocks.storage[0].name, 'crafting_table');
+    assert.equal(result.nearbyBlocks.storage[0].name, 'chest');
     assert.match(result.note, /not a full world map/);
 });
 
