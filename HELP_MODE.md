@@ -16,6 +16,9 @@ Help Mode is a separate behavior profile inside the existing bot. Fight Mode rem
 | `/tool task <text>` | Recommend a tool for a task |
 | `/around` | Inspect nearby entities, workstations, storage, ores, and hazards |
 | `/organize` | Suggest safe inventory organization without moving items |
+| `/tasks` | List active Help Mode tasks |
+| `/approve <task-id>` | Approve a pending task |
+| `/cancel <task-id>` | Cancel a task |
 | `/memory` | Show recent persistent owner-approved notes |
 | `/remember <text>` | Save an owner-approved note while in Help Mode |
 | `/help stop` | Emergency-stop Help Mode work and movement |
@@ -37,6 +40,7 @@ The owner can also send `mode help`, `mode fight`, `inventory`, or `survival` in
 - Golden apples and enchanted golden apples are treated as protected/rare items and are never automatically consumed by Help Mode.
 - Common food in the main inventory is reported but is not moved into the hotbar automatically.
 - Persistent memory is stored as bounded JSONL in `memory/help-memory.jsonl`; only explicit owner requests create notes, and obvious credentials/secrets are rejected.
+- The task planner validates permissions, supports approval/cancellation, serializes execution, and requires a verified postcondition before marking a task complete. No gameplay task executor is wired for crafting/building/navigation yet.
 - Crafting, building, chest transfers, dropping items, and navigation are not enabled yet.
 - The emergency stop cancels queued Help Mode tasks and releases movement controls.
 
