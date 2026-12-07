@@ -39,7 +39,12 @@ function getEquippedItem(bot, destination) {
 }
 
 async function equipBestItem(bot, role) {
-    const destination = DESTINATION_BY_ROLE[role];
+    let destination = DESTINATION_BY_ROLE[role];
+    if (role === 'shield' && typeof bot?.getEquipmentDestSlot === 'function') {
+        try {
+            if (Number.isInteger(bot.getEquipmentDestSlot('off-hand'))) destination = 'off-hand';
+        } catch {}
+    }
     if (!destination) return { ok: false, verified: false, reason: 'Unsupported equipment role.' };
     if (!bot?.entity || !bot?.inventory?.slots || typeof bot.equip !== 'function') {
         return { ok: false, verified: false, reason: 'Equipment APIs are unavailable.' };
