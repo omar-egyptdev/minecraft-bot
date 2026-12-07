@@ -130,3 +130,10 @@ test('Help Mode exposes owner-requested food-to-hotbar organization only', () =>
     assert.match(app, /normalized === 'organize food'/);
     assert.match(app, /moveCommonFoodToHotbar\(bot\)/);
 });
+
+test('food-to-hotbar movement is an explicit owner-requested task', () => {
+    assert.match(app, /name: 'organize_food_hotbar'/);
+    assert.match(app, /isExplicitFoodOrganizationRequest\(ownerMessage\)/);
+    assert.match(app, /executeFoodOrganizationTask\(\)/);
+    assert.match(app, /ACTIONS\.ORGANIZE_INVENTORY/);
+});
