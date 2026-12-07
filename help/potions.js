@@ -148,6 +148,12 @@ async function useApprovedPotion(bot, slot, expectedPotion) {
     if (!assessment.allowed || assessment.potion !== expectedPotion) {
         return { ok: false, verified: false, reason: assessment.reason || 'The approved potion changed before execution.' };
     }
+    if (['healing', 'strong_healing'].includes(assessment.potion) && Number(bot.health) >= 20) {
+        return { ok: false, verified: false, reason: 'Health is already full; refusing to waste a healing potion.' };
+    }
+    if (['regeneration', 'long_regeneration', 'strong_regeneration'].includes(assessment.potion) && Number(bot.health) >= 19) {
+        return { ok: false, verified: false, reason: 'Health is high enough that regeneration potion use is not justified.' };
+    }
     const before = bot.inventory.slots.reduce((sum, entry) =>
         sum + (entry?.name === 'potion' ? Number(entry.count) || 0 : 0), 0);
     try {
