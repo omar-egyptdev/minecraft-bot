@@ -23,7 +23,7 @@ Help Mode is a separate behavior profile inside the existing bot. Fight Mode rem
 | `/tasks` | List active Help Mode tasks |
 | `/approve <task-id>` | Approve a pending task |
 | `/cancel <task-id>` | Cancel a task |
-| `/run <task-id>` | Execute an approved, queued build task |
+| `/run <task-id>` | Execute an approved, queued build or rare-ingredient crafting task |
 | `/memory` | Show recent persistent owner-approved notes |
 | `/remember <text>` | Save an owner-approved note while in Help Mode |
 | `/help stop` | Emergency-stop Help Mode work and movement |
@@ -36,7 +36,7 @@ The owner can also send mode help, mode fight, inventory, or survival in the con
 - Help Mode blocks autonomous combat, player chasing, ender pearls, and generic held-item activation.
 - Inventory inspection is read-only.
 - Equipment advice ranks available armor and non-combat tools by material tier. /equip <role> can equip the best available armor/tool after an explicit owner request and verifies the resulting equipment slot. Swords, bows, and shields remain Fight Mode equipment.
-- Recipe planning checks registry recipes, current ingredients, and nearby crafting-table requirements. /craft executes only after an explicit owner request, selects a recipe with verifiable ingredient metadata, blocks protected/rare ingredients, and verifies the inventory increase. If ingredient metadata is missing or unknown, crafting fails closed. A separate rare-ingredient approval workflow is not implemented yet.
+- Recipe planning checks registry recipes, current ingredients, and nearby crafting-table requirements. /craft executes only after an explicit owner request, selects a recipe with verifiable ingredient metadata, blocks protected/rare ingredients by default, and verifies the inventory increase. If ingredient metadata is missing or unknown, crafting fails closed. Recipes that consume recognized protected/rare ingredients are queued for explicit approval and require a separate `/run <task-id>` action; missing or unknown ingredient metadata still cannot be approved around.
 - Tool advice recommends a suitable pickaxe, axe, shovel, or hoe based on a known block category or task.
 - Nearby-world inspection is a bounded local scan of visible entities and selected block groups, not a full map.
 - Inventory organization produces suggestions by default. /organize food is a separate owner-requested action that moves exactly one ordinary-food stack from the main inventory into an empty hotbar slot, never swaps with an occupied slot, never drops items, and verifies the resulting slots.
@@ -48,7 +48,7 @@ The owner can also send mode help, mode fight, inventory, or survival in the con
 - Common food in the main inventory is not moved automatically; the owner must explicitly request /organize food or ask the bot to move ordinary food to the hotbar.
 - Persistent memory is stored as bounded JSONL in memory/help-memory.jsonl; only explicit owner requests create notes, and obvious credentials/secrets are rejected.
 - The task planner validates permissions, supports approval/cancellation, serializes execution, and requires a verified postcondition before marking a task complete. Verified executors are wired for equipment, safe crafting, one-stack food organization, and separately approved blueprint placement; navigation handlers remain pending.
-- Chest transfers, dropping items, and navigation are not enabled yet. Crafting is limited to recipes with fully identified, non-protected ingredients. Build placement requires a second explicit run action after approval.
+- Chest transfers, dropping items, and navigation are not enabled yet. Crafting requires fully identified ingredients; protected/rare ingredients require a task approval plus a separate explicit run action. Build placement requires a second explicit run action after approval.
 - The emergency stop cancels queued/active task records and releases movement controls. It cannot roll back a Minecraft action packet already sent to the server; an in-flight craft or inventory transaction may still finish.
 
 ## Configuration
