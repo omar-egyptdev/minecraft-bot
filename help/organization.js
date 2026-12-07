@@ -193,6 +193,76 @@ function planInventorySorting(snapshot) {
     };
 }
 
+function inventoryIdentity(item) {
+    return [
+        item?.name || '',
+        item?.type ?? '',
+        item?.metadata ?? '',
+        item?.nbt ? JSON.stringify(item.nbt) : ''
+    ].join('|');
+}
+
+async function consolidateInventoryStacks(bot) {
+    const slots = bot?.inventory?.slots;
+    if (!Array.isArray(slots)) return { available: false, merged: 0, reason: 'Inventory slots are unavailable.' };
+    if (typeof bot.transfer !== 'function') {
+        return { available: false, merged: 0, reason: 'The installed client does not expose the range-transfer API; stacks were not merged.' };
+    }
+    let merged = 0;
+    for (let sourceSlot = 35; sourceSlot >= 10; sourceSlot--) {
+        const source = slots[sourceSlot];
+        if (!source || !source.name) continue;
+        const classification = require('./inventory').classifyItem(source);
+        if (sourceSlot < 9 || source.protected || classification.isProtected ||
+            FIXED_SORT_CATEGORIES.has(classification.category)) continue;
+        const identity = inventoryIdentity(source);
+        const earlier = [];
+        for (let slot = 9; slot < sourceSlot; slot++) {
+            const destination = slots[slot];
+            if (destination && inventoryIdentity(destination) === identity) earlier.push(destination);
+        }
+        if (!earlier.length) continue;
+        const stackLimit = Number.isInteger(source.stackSize) && source.stackSize > 0 ? source.stackSize : 64;
+        const capacity = earlier.reduce((sum, item) =>
+            sum + Math.max(0, stackLimit - (Number(item.count) || 0)), 0);
+        const amount = Math.min(Number(source.count) || 0, capacity);
+        if (amount < 1) continue;
+
+        const beforeSource = Number(source.count) || 0;
+        const beforeEarlier = earlier.reduce((sum, item) => sum + (Number(item.count) || 0), 0);
+        const beforeTotal = slots.slice(9, 36).filter(item => item && inventoryIdentity(item) === identity)
+            .reduce((sum, item) => sum + (Number(item.count) || 0), 0);
+        try {
+            await bot.transfer({
+                itemType: source.type,
+                metadata: source.metadata ?? null,
+                sourceStart: sourceSlot,
+                sourceEnd: sourceSlot + 1,
+                destStart: 9,
+                destEnd: sourceSlot,
+                count: amount,
+                nbt: source.nbt ?? null
+            });
+        } catch (error) {
+            return { available: true, ok: false, merged, reason: 'Stack consolidation failed: ' + error.message };
+        }
+        const afterSource = slots[sourceSlot] ? Number(slots[sourceSlot].count) || 0 : 0;
+        const afterEarlier = slots.slice(9, sourceSlot).filter(item => item && inventoryIdentity(item) === identity)
+            .reduce((sum, item) => sum + (Number(item.count) || 0), 0);
+        const afterTotal = slots.slice(9, 36).filter(item => item && inventoryIdentity(item) === identity)
+            .reduce((sum, item) => sum + (Number(item.count) || 0), 0);
+        if (beforeSource - afterSource !== amount ||
+            afterEarlier - beforeEarlier !== amount ||
+            afterTotal !== beforeTotal) {
+            return { available: true, ok: false, merged, reason: 'Stack consolidation postcondition failed; stopped without further transfers.' };
+        }
+        merged += amount;
+    }
+    return { available: true, ok: true, merged, reason: merged
+        ? 'Matching ordinary stacks were consolidated and total item counts were preserved.'
+        : 'No compatible partial stacks were available to consolidate.' };
+}
+
 async function sortInventorySafely(bot) {
     const slots = bot?.inventory?.slots;
     if (!Array.isArray(slots) || typeof bot.moveSlotItem !== 'function') {
@@ -261,16 +331,22 @@ async function sortInventorySafely(bot) {
     }) && movableSlots.slice(desired.length).every(slot => !slots[slot]);
     const protectedSlotsUnchanged = plan.protectedSlots.every(item =>
         slots[item.slot]?.name === item.name && slots[item.slot]?.count === item.count);
+    if (!verified || !protectedSlotsUnchanged) {
+        return { ok: false, verified: false, moved: moves.length, moves, protectedSlotsUnchanged,
+            reason: 'Sorting stopped because the final inventory order or protected-slot invariant could not be verified.' };
+    }
+    const consolidation = await consolidateInventoryStacks(bot);
     return {
-        ok: verified && protectedSlotsUnchanged,
-        verified: verified && protectedSlotsUnchanged,
+        ok: consolidation.ok !== false,
+        verified: consolidation.ok !== false,
         moved: moves.length,
         moves,
+        consolidation,
         protectedSlotsUnchanged,
-        reason: verified && protectedSlotsUnchanged
-            ? 'Ordinary main-inventory stacks were sorted by category and name. Protected stacks, armor, and hotbar were left untouched.'
-            : 'Sorting stopped because the final inventory order or protected-slot invariant could not be verified.'
+        reason: consolidation.ok === false
+            ? consolidation.reason
+            : 'Ordinary main-inventory stacks were sorted. Compatible stacks were consolidated when the client API supports it; protected stacks, gear, and hotbar were left untouched.'
     };
 }
 
-module.exports = { planInventoryOrganization, moveCommonFoodToHotbar, isExplicitFoodOrganizationRequest, planInventorySorting, sortInventorySafely };
+module.exports = { planInventoryOrganization, moveCommonFoodToHotbar, isExplicitFoodOrganizationRequest, planInventorySorting, sortInventorySafely, consolidateInventoryStacks };
