@@ -163,6 +163,26 @@ function inspectRecipeInputs(bot, recipe) {
     return { safe: true, ingredients };
 }
 
+function inspectCraftingApproval(bot, itemName, requestedCount = 1) {
+    const plan = planCrafting(bot, itemName, requestedCount);
+    if (!plan.ok) return { ok: false, requiresApproval: false, reason: plan.reason };
+    const item = findItemDefinition(bot, itemName);
+    const table = findNearbyCraftingTable(bot);
+    let recipes = [];
+    try { recipes = bot.recipesFor(item.id, null, requestedCount, table || null) || []; }
+    catch (error) { return { ok: false, requiresApproval: false, reason: 'Recipe refresh failed: ' + error.message }; }
+    let approval = null;
+    for (const recipe of recipes) {
+        const inspection = inspectRecipeInputs(bot, recipe);
+        if (inspection.safe) return { ok: true, requiresApproval: false, plan, ingredients: inspection.ingredients };
+        if (inspection.requiresApproval) approval = inspection;
+        else return { ok: false, requiresApproval: false, reason: inspection.reason };
+    }
+    return approval
+        ? { ok: false, requiresApproval: true, plan, protectedItems: approval.protectedItems, ingredients: approval.ingredients, reason: approval.reason }
+        : { ok: false, requiresApproval: false, reason: 'No recipe passed ingredient safety checks.' };
+}
+
 async function executeCrafting(bot, itemName, requestedCount = 1, options = {}) {
     if (!bot || !bot.inventory || typeof bot.craft !== 'function') {
         return { ok: false, verified: false, reason: 'Crafting execution APIs are unavailable.' };
@@ -249,4 +269,4 @@ function isExplicitCraftRequest(message, itemName = null) {
     return true;
 }
 
-module.exports = { planCrafting, findItemDefinition, findNearbyCraftingTable, summarizeRecipe, inspectRecipeInputs, executeCrafting, isExplicitCraftRequest };
+module.exports = { planCrafting, findItemDefinition, findNearbyCraftingTable, summarizeRecipe, inspectRecipeInputs, inspectCraftingApproval, executeCrafting, isExplicitCraftRequest };
