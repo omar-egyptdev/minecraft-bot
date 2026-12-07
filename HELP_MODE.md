@@ -20,7 +20,7 @@ Help Mode is a separate behavior profile inside the existing bot. Fight Mode rem
 | `/tool task <text>` | Recommend a tool for a task |
 | `/around` | Inspect nearby entities, workstations, storage, ores, and hazards |
 | `/organize` | Suggest safe inventory organization without moving items |
-| `/sort` | Sort ordinary main-inventory stacks while leaving protected items, armor, and hotbar untouched |
+| `/sort` | Sort and consolidate compatible ordinary main-inventory stacks while leaving protected items, armor, and hotbar untouched |
 | `/transfer <deposit|withdraw> <item> <count>` | Queue an exact chest/barrel transfer for approval and separate execution |
 | `/discard <item> <count>` | Queue exact-count item disposal for approval and separate execution |
 | `/organize food` | Move one ordinary food stack to an empty hotbar slot after an explicit request |
@@ -45,7 +45,7 @@ The owner can also send mode help, mode fight, inventory, or survival in the con
 - Recipe planning checks registry recipes, current ingredients, and nearby crafting-table requirements. /craft executes only after an explicit owner request, selects a recipe with verifiable ingredient metadata, blocks protected/rare ingredients by default, and verifies the inventory increase. If ingredient metadata is missing or unknown, crafting fails closed. Recipes that consume recognized protected/rare ingredients are queued for explicit approval and require a separate `/run <task-id>` action; missing or unknown ingredient metadata still cannot be approved around.
 - Tool advice recommends a suitable pickaxe, axe, shovel, or hoe based on a known block category or task.
 - Nearby-world inspection is a bounded local scan of visible entities and selected block groups, not a full map.
-- `/sort` sorts ordinary main-inventory stacks by category/name using an empty slot as a swap buffer. It never touches protected stacks, armor, or the hotbar, and refuses to start if it cannot safely buffer swaps.
+- `/sort` sorts ordinary main-inventory stacks by category/name using an empty slot as a swap buffer, then consolidates exact matching stacks when the installed client exposes its range-transfer API. It preserves item type/metadata/NBT, never touches protected stacks, armor, potions, weapons, projectiles, or the hotbar, and refuses to start if it cannot safely buffer swaps. If range-transfer is unavailable, sorting still works but stack merging is skipped.
 - `/transfer <deposit|withdraw> <item> <count>` queues an exact-item transfer with the nearest chest, trapped chest, or barrel. Protected valuables, gear, potions, and projectiles are refused. The task requires `/approve <task-id>` and a separate `/run <task-id>`; inventory count changes must verify exactly.
 - `/discard <item> <count>` queues exact-count disposal for approval and separate execution. Protected valuables, armor, tools, weapons, projectiles, and potions are blocked. The bot verifies the exact inventory decrease.
 - Inventory organization produces suggestions by default. /organize food is a separate owner-requested action that moves exactly one ordinary-food stack from the main inventory into an empty hotbar slot, never swaps with an occupied slot, never drops items, and verifies the resulting slots.
