@@ -71,3 +71,11 @@ test('Help Mode exposes read-only recipe planning and tool recommendations', () 
     assert.match(app, /normalized\.startsWith\('tool task '\)/);
     assert.match(app, /Recipe plans are read-only/);
 });
+
+test('Help Mode exposes bounded nearby-world inspection', () => {
+    assert.match(app, /name: 'inspect_surroundings'/);
+    assert.match(app, /createWorldSnapshot\(bot, \{ maxDistance: args\.max_distance/);
+    assert.match(app, /normalized === 'around'.*printAround/);
+    assert.match(app, /nearbyBlockGroups/);
+    assert.match(app, /not a full world map/);
+});
