@@ -52,7 +52,7 @@
 - Add item-specific use handlers (food, armor, potions, blocks, tools).
 - Keep memory opt-in/owner-scoped and exclude secrets.
 
-### Stage 4 — Crafting and tool advice (read-only recipe planning and tool recommendations implemented; actual crafting remains pending)
+### Stage 4 — Crafting and tool advice (read-only recipe planning, tool recommendations, and guarded owner-requested crafting implemented; rare-ingredient approval remains pending)
 - Discover recipes from the installed Minecraft data/runtime API.
 - Check ingredients and crafting-table requirements before acting.
 - Craft only requested items and verify inventory changes.
@@ -97,7 +97,7 @@
 - Stage 0 and the Help Mode foundation are implemented on the `help-mode/stage-0-baseline` branch.
 - The first Stage 2 slice provides inventory snapshots, item classification, equipment recommendations, survival assessment, and optional common-food hotbar eating. Actual armor equipping, moving items from the main inventory, and inventory sorting remain future work.
 - Stage 3 provides bounded persistent owner-approved memory with secret filtering, plus item-specific safety advice for ordinary food, rare items, equipment, potions, blocks, combat items, and hazardous items. Item activation beyond the existing common-food and explicit equipment handlers remains pending.
-- The first Stage 4 slice provides read-only recipe planning and block/task tool recommendations. Craft execution and rare-ingredient approval remain future work.
+- Stage 4 provides read-only recipe planning, block/task tool recommendations, and owner-requested crafting for recipes with fully identified non-protected ingredients. Unknown recipe inputs and protected/rare ingredients fail closed; a separate rare-ingredient approval workflow remains future work.
 - The first Stage 5 slice provides bounded nearby entity/block/hazard observations. Navigation and pathfinding are still pending.
 - The first Stage 6 slice provides inventory organization suggestions and a bounded, validated blueprint preview with block-count checks. Automated inventory movement and block placement remain pending.
 - Stage 7 provides a permission-aware task planner, explicit owner approval/cancellation, serialized execution, and verified completion. Feature-specific gameplay handlers are not yet connected.
