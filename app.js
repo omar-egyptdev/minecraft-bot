@@ -12,7 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const { createRequire } = require('module');
 const { uIOhook, UiohookKey } = require('uiohook-napi');
-const { createHelpMode, createInventorySnapshot, recommendEquipment, assessSurvival, MemoryStore } = require('./help');
+const { createHelpMode, createInventorySnapshot, recommendEquipment, assessSurvival, MemoryStore, planCrafting, recommendToolForBlock, recommendToolForTask } = require('./help');
 
 // ============================================
 // CONFIGURATION (.env)
@@ -1204,6 +1204,32 @@ function printSurvivalAssessment() {
     console.log('==========================================');
 }
 
+function printCraftingPlan(itemName, count = 1) {
+    if (!spawned || !bot || !bot.inventory) {
+        log('[CRAFTING] Bot inventory is not available while disconnected.');
+        return;
+    }
+    const plan = planCrafting(bot, itemName, count);
+    console.log('\n========== CRAFTING PLAN ==========');
+    console.log(JSON.stringify(plan, null, 2));
+    console.log('No items were crafted.');
+    console.log('===================================');
+}
+
+function printToolAdvice(kind, value) {
+    if (!spawned || !bot || !bot.inventory) {
+        log('[TOOLS] Bot inventory is not available while disconnected.');
+        return;
+    }
+    const inventoryItems = createInventorySnapshot(bot).items;
+    const result = kind === 'block'
+        ? recommendToolForBlock(value, inventoryItems, recommendEquipment)
+        : recommendToolForTask(value, inventoryItems, recommendEquipment);
+    console.log('\n========== TOOL ADVICE ==========');
+    console.log(JSON.stringify(result, null, 2));
+    console.log('=================================');
+}
+
 function printMemory() {
     const records = helpMemory.recent(20);
     console.log('\n========== HELP MODE MEMORY ==========');
@@ -1307,6 +1333,37 @@ const AI_TOOLS = [
                     content: { type: 'string', maxLength: 500 }
                 },
                 required: ['content'],
+                additionalProperties: false
+            }
+        }
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'plan_crafting',
+            description: 'Check whether an item has a recipe and whether the current inventory can craft the requested count. This is read-only and does not craft.',
+            parameters: {
+                type: 'object',
+                properties: {
+                    item_name: { type: 'string' },
+                    count: { type: 'integer', minimum: 1, maximum: 64 }
+                },
+                required: ['item_name'],
+                additionalProperties: false
+            }
+        }
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'recommend_tool',
+            description: 'Recommend the best available tool for a named block or described task. Provide block_name or task_description.',
+            parameters: {
+                type: 'object',
+                properties: {
+                    block_name: { type: 'string' },
+                    task_description: { type: 'string' }
+                },
                 additionalProperties: false
             }
         }
@@ -1430,7 +1487,8 @@ function buildSystemPrompt() {
             'You are the helpful assistant AI inside a Minecraft Mineflayer bot.',
             'The bot is currently in Help Mode, not Fight Mode.',
             'Never attack, chase, or use combat actions. Do not use ender pearls or generic item activation.',
-            'You may inspect the full inventory, recommend equipment, and assess health/hunger.',
+            'You may inspect the full inventory, recommend equipment, assess health/hunger, plan recipes, and recommend tools for blocks or tasks.',
+            'Recipe plans are read-only: never claim an item was crafted from a plan.',
             'Common food may be eaten automatically only when HELP_AUTO_EAT is enabled; never consume golden apples or other rare items automatically.',
             'Use persistent memory only for owner-approved notes. Only save a note when the owner explicitly asks you to remember it; never store credentials, passwords, tokens, or secrets.',
             'You may also read game state, look at visible players, and send short owner messages.',
@@ -1559,7 +1617,7 @@ async function executeAiTool(name, args = {}, fromOwner = true, ownerMessage = n
     if (currentMode !== 'help' && ['recall_memory', 'remember_note'].includes(name)) {
         return { ok: false, message: 'Persistent Help Mode memory is only available in Help Mode.' };
     }
-    if (currentMode === 'help' && !['get_game_state', 'get_inventory', 'recommend_equipment', 'assess_survival', 'recall_memory', 'remember_note', 'look_at_player', 'send_owner_message'].includes(name)) {
+    if (currentMode === 'help' && !['get_game_state', 'get_inventory', 'recommend_equipment', 'assess_survival', 'recall_memory', 'remember_note', 'plan_crafting', 'recommend_tool', 'look_at_player', 'send_owner_message'].includes(name)) {
         return { ok: false, message: `${name} is not enabled in Help Mode yet. This action is blocked until its safe Help Mode handler is available.` };
     }
     if (!spawned || !bot.entity) return { ok: false, message: 'Bot is not connected.' };
@@ -1584,6 +1642,16 @@ async function executeAiTool(name, args = {}, fromOwner = true, ownerMessage = n
                 createInventorySnapshot(bot),
                 { autoEatCommonFood: CONFIG.helpAutoEat, foodThreshold: CONFIG.helpFoodThreshold }
             );
+
+        case 'plan_crafting':
+            return planCrafting(bot, args.item_name, args.count || 1);
+
+        case 'recommend_tool': {
+            const inventoryItems = createInventorySnapshot(bot).items;
+            if (args.block_name) return recommendToolForBlock(args.block_name, inventoryItems, recommendEquipment);
+            if (args.task_description) return recommendToolForTask(args.task_description, inventoryItems, recommendEquipment);
+            return { ok: false, reason: 'Provide a block_name or task_description.' };
+        }
 
         case 'recall_memory':
             return { records: helpMemory.recent(args.limit || 10) };
@@ -1685,7 +1753,7 @@ async function runAiRequest(reason, ownerMessage = null) {
         ];
 
         const fromOwner = Boolean(ownerMessage);
-        const helpAllowedTools = new Set(['get_game_state', 'get_inventory', 'recommend_equipment', 'assess_survival', 'recall_memory', 'remember_note', 'look_at_player', 'send_owner_message']);
+        const helpAllowedTools = new Set(['get_game_state', 'get_inventory', 'recommend_equipment', 'assess_survival', 'recall_memory', 'remember_note', 'plan_crafting', 'recommend_tool', 'look_at_player', 'send_owner_message']);
         const toolList = currentMode === 'help'
             ? AI_TOOLS.filter(tool => helpAllowedTools.has(tool.function.name))
             : (fromOwner
@@ -1970,6 +2038,9 @@ function printHelp() {
 /inventory           List inventory contents and protected valuables
 /gear                Recommend the best available armor and tools
 /survival            Assess health, hunger, and food supplies
+/recipe <item> [count]  Check recipe and available ingredients (no crafting)
+/tool block <name>  Recommend a tool for a block
+/tool task <text>   Recommend a tool for a task
 /memory              Show recent persistent Help Mode notes
 /remember <text>     Save an owner-approved note in Help Mode
 /control             Enable keyboard control mode
@@ -2022,6 +2093,13 @@ function sendCommand(command) {
     if (normalized === 'gear') return printEquipmentRecommendations();
     if (normalized === 'survival') return printSurvivalAssessment();
     if (normalized === 'memory') return printMemory();
+    if (normalized.startsWith('recipe ')) {
+        const parts = value.replace(/^\/?recipe\s+/i, '').trim().split(/\s+/);
+        const count = /^\d+$/.test(parts[parts.length - 1]) ? Number(parts.pop()) : 1;
+        return printCraftingPlan(parts.join('_'), count);
+    }
+    if (normalized.startsWith('tool block ')) return printToolAdvice('block', value.replace(/^\/?tool\s+block\s+/i, '').trim());
+    if (normalized.startsWith('tool task ')) return printToolAdvice('task', value.replace(/^\/?tool\s+task\s+/i, '').trim());
     if (normalized.startsWith('remember ')) {
         if (currentMode !== 'help') return log('[MEMORY] Switch to Help Mode before saving persistent notes.');
         try {
