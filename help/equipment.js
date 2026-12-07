@@ -44,6 +44,15 @@ function getEquippedItem(bot, destination) {
     return Number.isInteger(slot) ? (bot?.inventory?.slots?.[slot] || null) : null;
 }
 
+function recommendHelpEquipment(items) {
+    const all = recommendEquipment(items);
+    const result = {};
+    for (const role of ['head', 'torso', 'legs', 'feet', 'pickaxe', 'axe', 'shovel', 'hoe']) {
+        result[role] = all[role] || null;
+    }
+    return result;
+}
+
 async function equipBestItem(bot, role) {
     let destination = DESTINATION_BY_ROLE[role];
     if (role === 'shield' && typeof bot?.getEquipmentDestSlot === 'function') {
@@ -94,4 +103,4 @@ async function equipBestItem(bot, role) {
     }
 }
 
-module.exports = { DESTINATION_BY_ROLE, equipBestItem, getEquippedItem, isExplicitEquipRequest };
+module.exports = { DESTINATION_BY_ROLE, equipBestItem, getEquippedItem, isExplicitEquipRequest, recommendHelpEquipment };
