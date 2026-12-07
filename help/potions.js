@@ -58,6 +58,7 @@ function inspectPotionEffects(item) {
     const seen = new Set();
     let potion = null;
     const effects = [];
+    let unknownEffects = 0;
     while (queue.length && seen.size < 500) {
         const current = queue.shift();
         if (!current || typeof current !== 'object' || seen.has(current)) continue;
@@ -72,7 +73,8 @@ function inspectPotionEffects(item) {
         if (Array.isArray(effectValue)) {
             for (const raw of effectValue) {
                 const effect = normalizeEffect(raw);
-                if (effect && !effects.some(existing => existing.id === effect.id &&
+                if (!effect) { unknownEffects++; continue; }
+                if (!effects.some(existing => existing.id === effect.id &&
                     existing.amplifier === effect.amplifier && existing.duration === effect.duration)) {
                     effects.push(effect);
                 }
@@ -89,6 +91,7 @@ function inspectPotionEffects(item) {
         available,
         potion,
         effects,
+        unknownEffects,
         confidence: available ? 'partial' : 'unknown',
         safeToUse: false,
         reason: available
@@ -97,6 +100,8 @@ function inspectPotionEffects(item) {
     };
 }
 
+
+const SAFE_POTION_EFFECTS = new Set(['instant_health', 'regeneration', 'speed', 'strength', 'fire_resistance', 'water_breathing', 'night_vision', 'invisibility', 'slow_falling', 'jump_boost']);
 
 const SAFE_DRINKABLE_POTIONS = new Set([
     'healing', 'strong_healing',
@@ -121,6 +126,14 @@ function inspectPotionForUse(item) {
             allowed: false,
             metadata,
             reason: 'Potion identifier is unknown or not on the conservative beneficial-potion allowlist. It will not be used.'
+        };
+    }
+    if ((metadata.unknownEffects || 0) > 0 ||
+        (metadata.effects || []).some(effect => !SAFE_POTION_EFFECTS.has(effect.id))) {
+        return {
+            allowed: false,
+            metadata,
+            reason: 'Potion contains unknown or non-allowlisted custom effects. It will not be used.'
         };
     }
     return {
