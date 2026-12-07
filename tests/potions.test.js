@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { inspectPotionEffects } = require('../help/potions');
+const { inspectPotionEffects, inspectPotionForUse, useApprovedPotion } = require('../help/potions');
 
 test('reads modern component-style potion identifiers without using the potion', () => {
     const result = inspectPotionEffects({
@@ -42,3 +42,38 @@ test('unknown or missing potion metadata fails closed', () => {
 test('non-potion items are rejected', () => {
     assert.equal(inspectPotionEffects({ name: 'diamond' }).available, false);
 });
+
+test('potion use allows only recognized drinkable beneficial potion identifiers', () => {
+    const safe = inspectPotionForUse({
+        name: 'potion',
+        potionData: { potion: 'minecraft:healing' }
+    });
+    assert.equal(safe.allowed, true);
+    assert.equal(safe.potion, 'healing');
+    const splash = inspectPotionForUse({
+        name: 'splash_potion',
+        potionData: { potion: 'minecraft:healing' }
+    });
+    assert.equal(splash.allowed, false);
+    const unknown = inspectPotionForUse({
+        name: 'potion',
+        potionData: { potion: 'minecraft:poison' }
+    });
+    assert.equal(unknown.allowed, false);
+});
+
+test('approved potion consumption verifies the inventory decrease', async () => {
+    const slots = Array(46).fill(null);
+    slots[12] = { name: 'potion', type:  potionType(), count: 1, nbt: { potion: 'minecraft:healing' } };
+    const bot = {
+        inventory: { slots },
+        async equip(item, destination) { assert.equal(destination, 'hand'); },
+        async consume() { slots[12] = null; }
+    };
+    const result = await useApprovedPotion(bot, 12, 'healing');
+    assert.equal(result.ok, true);
+    assert.equal(result.verified, true);
+});
+
+function potionType() { return  potionId(); }
+function potionId() { return 373; }
