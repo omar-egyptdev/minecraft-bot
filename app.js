@@ -12,7 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const { createRequire } = require('module');
 const { uIOhook, UiohookKey } = require('uiohook-napi');
-const { createHelpMode, createInventorySnapshot, recommendEquipment, assessSurvival, MemoryStore, planCrafting, recommendToolForBlock, recommendToolForTask, createWorldSnapshot, planInventoryOrganization, previewBlueprint, equipBestItem, isExplicitEquipRequest, assessItemUse, ACTIONS } = require('./help');
+const { createHelpMode, createInventorySnapshot, recommendEquipment, assessSurvival, MemoryStore, planCrafting, recommendToolForBlock, recommendToolForTask, createWorldSnapshot, planInventoryOrganization, previewBlueprint, equipBestItem, isExplicitEquipRequest, recommendHelpEquipment, assessItemUse, ACTIONS } = require('./help');
 
 // ============================================
 // CONFIGURATION (.env)
@@ -1181,7 +1181,7 @@ function printEquipmentRecommendations() {
         return;
     }
     const snapshot = createInventorySnapshot(bot);
-    const recommendations = snapshot.recommendations || recommendEquipment([]);
+    const recommendations = recommendHelpEquipment(snapshot.items);
     console.log('\n========== EQUIPMENT ADVICE ==========');
     for (const [role, item] of Object.entries(recommendations)) {
         console.log(`${role}: ${item ? `${item.name} (slot ${item.slot ?? 'unknown'})` : 'none found'}`);
@@ -1851,7 +1851,7 @@ async function executeAiTool(name, args = {}, fromOwner = true, ownerMessage = n
             return createInventorySnapshot(bot);
 
         case 'recommend_equipment':
-            return recommendEquipment(createInventorySnapshot(bot).items);
+            return recommendHelpEquipment(createInventorySnapshot(bot).items);
 
         case 'assess_survival':
             return assessSurvival(
