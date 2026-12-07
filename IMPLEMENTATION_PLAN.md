@@ -64,7 +64,7 @@
 - Verify pathfinder compatibility with this Mineflayer fork before selecting a dependency.
 - Add owner-requested navigation/follow tasks with timeouts and cancellation.
 
-### Stage 6 — Building and organization
+### Stage 6 — Building and organization (read-only organization plan and validated blueprint preview implemented; actual sorting and placement pending)
 - Define a validated blueprint format and preview.
 - Require approval before construction.
 - Place blocks with range, inventory, collision, and protection checks.
@@ -99,6 +99,7 @@
 - Stage 3 provides bounded persistent owner-approved memory with secret filtering.
 - The first Stage 4 slice provides read-only recipe planning and block/task tool recommendations. Craft execution and rare-ingredient approval remain future work.
 - The first Stage 5 slice provides bounded nearby entity/block/hazard observations. Navigation and pathfinding are still pending.
+- The first Stage 6 slice provides inventory organization suggestions and a bounded, validated blueprint preview with block-count checks. Automated inventory movement and block placement remain pending.
 - See `HELP_MODE.md` for current commands, configuration, and limitations.
 
 ## Definition of done
