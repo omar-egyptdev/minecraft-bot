@@ -2142,11 +2142,18 @@ async function executeAiTool(name, args = {}, fromOwner = true, ownerMessage = n
             }
             return executeSortTask();
 
-        case 'request_chest_transfer':
-            if (!fromOwner || !/\\b(?:deposit|withdraw|transfer|put|take)\\b/i.test(String(ownerMessage || ''))) {
-                return { ok: false, reason: 'An explicit owner request naming the chest transfer is required.' };
+        case 'request_chest_transfer': {
+            const ownerText = String(ownerMessage || '').toLowerCase();
+            const itemText = String(args.item_name || '').toLowerCase().replace(/_/g, ' ');
+            const numbers = ownerText.match(/\\d+/g) || [];
+            const directionWord = args.direction === 'deposit'
+                ? /\\b(?:deposit|put|store)\\b/.test(ownerText)
+                : /\\b(?:withdraw|take|get)\\b/.test(ownerText);
+            if (!fromOwner || !directionWord || !ownerText.includes(itemText) || !numbers.includes(String(args.count))) {
+                return { ok: false, reason: 'The owner must explicitly name the transfer direction, exact item, and count.' };
             }
             return requestChestTransferTask(args.direction, args.item_name, args.count);
+        }
 
         case 'preview_blueprint':
             return previewBlueprint(args.blueprint, createInventorySnapshot(bot), bot.registry || {});
