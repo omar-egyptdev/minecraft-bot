@@ -1,0 +1,2380 @@
+'use strict';
+
+// MineBerry autonomous Mineflayer bot
+// Minecraft: Java 1.8.9
+// Requires: mineflayer, dotenv, uiohook-napi
+
+require('dotenv').config();
+
+const mineflayer = require('@wp2508/mineflayer');
+const readline = require('readline');
+const fs = require('fs');
+const path = require('path');
+const { createRequire } = require('module');
+const { uIOhook, UiohookKey } = require('uiohook-napi');
+
+// ============================================
+// CONFIGURATION (.env)
+// ============================================
+
+function envNumber(name, fallback, min, max) {
+    const raw = process.env[name];
+    if (raw === undefined || String(raw).trim() === '') return fallback;
+    const value = Number(raw);
+    if (!Number.isFinite(value)) return fallback;
+    return Math.max(min, Math.min(max, value));
+}
+
+function envBoolean(name, fallback) {
+    const value = process.env[name];
+    if (value === undefined || value === '') return fallback;
+    return ['1', 'true', 'yes', 'on'].includes(value.toLowerCase());
+}
+
+function generateUsername(length = 8) {
+    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+    let result = '';
+    for (let i = 0; i < length; i++) {
+        result += chars[Math.floor(Math.random() * chars.length)];
+    }
+    return result;
+}
+
+const username = process.env.BOT_USERNAME?.trim() || generateUsername();
+const ownerUsername = (process.env.BOT_OWNER || '').trim();
+const configuredProtectedPlayers = (process.env.PROTECTED_PLAYERS || '')
+    .split(',')
+    .map(name => name.trim().toLowerCase())
+    .filter(Boolean);
+
+// The owner is intentionally NOT in this set. Owner protection is handled
+// dynamically in isProtectedPlayer() through the ownerHostile flag.
+const protectedPlayers = new Set([
+    username.toLowerCase(),
+    ...configuredProtectedPlayers.filter(name => name !== ownerUsername.toLowerCase())
+]);
+
+const botHost = (process.env.BOT_HOST || 'theinsanestudio.progamer.me').trim();
+const isMineBerry = botHost.toLowerCase().includes('mineberry');
+
+// BOT_VERSION=auto lets mineflayer detect the server version by pinging it.
+const rawVersion = (process.env.BOT_VERSION || '26.3').trim();
+const botVersion = ['auto', 'detect', 'false'].includes(rawVersion.toLowerCase()) ? false : rawVersion;
+
+const CONFIG = {
+    host: botHost,
+    port: envNumber('BOT_PORT', 25565, 1, 65535),
+    version: botVersion,
+    password: process.env.BOT_PASSWORD || '',
+    partyInterval: envNumber('PARTY_INTERVAL_MS', 5000, 2000, 60000),
+    lookSensitivity: envNumber('LOOK_SENSITIVITY', 0.15, 0.02, 0.8),
+
+    owner: ownerUsername,
+    protectedPlayers,
+    ownerProtected: envBoolean('OWNER_PROTECTED', false),
+    autoFollowOwner: envBoolean('AUTO_FOLLOW_OWNER', true),
+    revengeRange: envNumber('REVENGE_RANGE', 40, 8, 100),
+    revengeDurationMs: envNumber('REVENGE_DURATION_MS', 90000, 10000, 600000),
+    grudgeDurationMs: envNumber('GRUDGE_DURATION_MS', 30000, 5000, 300000),
+    // 'match' = only auto-fight during a detected duel/match (or revenge/grudge targets).
+    // 'always' = old behaviour: fight any non-protected player that comes close.
+    combatMode: (process.env.COMBAT_MODE || (isMineBerry ? 'match' : 'always')).trim().toLowerCase() === 'match' ? 'match' : 'always',
+    autoPearl: envBoolean('AUTO_PEARL', true),
+    partyAcceptAny: envBoolean('PARTY_ACCEPT_ANY', false),
+    // Command used to talk to the owner. MineBerry uses "/pc"; on a private server use plain chat.
+    partyChatPrefix: (() => {
+        const raw = (process.env.PARTY_CHAT_COMMAND ?? (isMineBerry ? '/pc' : '')).trim();
+        return raw ? `${raw} ` : '';
+    })(),
+    autoReconnect: envBoolean('AUTO_RECONNECT', true),
+    maxReconnectAttempts: envNumber('MAX_RECONNECT_ATTEMPTS', 20, 1, 1000),
+    reconnectBaseMs: envNumber('RECONNECT_BASE_MS', 5000, 1000, 60000),
+    // 1.8.x has no attack cooldown (~520 ms matches its damage window); 1.9+ swords need ~650 ms for a full-damage hit.
+    attackIntervalMs: envNumber('ATTACK_INTERVAL_MS', (botVersion && !/^1\.8(\.|$)/.test(botVersion)) ? 650 : 520, 300, 1500),
+
+    aiAccountId: process.env.CLOUDFLARE_ACCOUNT_ID || '',
+    aiToken: process.env.CLOUDFLARE_API_TOKEN || process.env.CLOUDFLARE_API_KEY || '',
+    aiModel: process.env.AI_MODEL || '@cf/zai-org/glm-4.7-flash',
+    aiInterval: envNumber('AI_INTERVAL_MS', 10000, 5000, 120000),
+    aiMaxTokens: envNumber('AI_MAX_TOKENS', 350, 100, 1000),
+    aiTimeout: envNumber('AI_TIMEOUT_MS', 20000, 5000, 60000),
+
+    autoCombat: envBoolean('AUTO_COMBAT', true),
+    attackMobsManually: envBoolean('ATTACK_MOBS_MANUALLY', true),
+    autoEat: envBoolean('AUTO_EAT', true),
+    goldenAppleHealth: envNumber('GOLDEN_APPLE_HEALTH', 10, 4, 18),
+    foodThreshold: envNumber('FOOD_THRESHOLD', 12, 4, 19),
+    chaseRange: envNumber('CHASE_RANGE', 8, 4, 16),
+    attackRange: envNumber('ATTACK_RANGE', 3.4, 2.5, 4.5)
+};
+
+const AI_ENABLED = Boolean(CONFIG.aiAccountId && CONFIG.aiToken && typeof fetch === 'function');
+
+// ============================================
+// STATE
+// ============================================
+
+let spawned = false;
+let registered = false;
+let partyJoined = false;
+let controlMode = false;
+let emergencyStopped = false;
+let followOwner = false;
+let partyInterval = null;
+let trackingInterval = null;
+let combatInterval = null;
+let aiInterval = null;
+let aiBusy = false;
+let lastAiRequestAt = 0;
+let lastAttackAt = 0;
+let lastFoodAt = 0;
+let consumingItem = false;
+let lastOwnerMessageKey = '';
+let lastOwnerMessageAt = 0;
+let inputBuffer = '';
+let hookStarted = false;
+let approachTimeout = null;
+let ownerHostile = !CONFIG.ownerProtected; // true = the owner is a normal combat target
+let lastDamager = null;                    // { name, at } - last player who hit the bot
+let revengeTarget = null;                  // { name, until } - whoever killed the bot
+const grudges = new Map();                 // lowercase name -> expiry timestamp
+let lastStrafeAt = 0;
+let strafeDir = 'left';
+let matchActive = false;           // true while a duel/match is running
+let duelOpponent = null;           // from the "Opponent: <name>" line
+let lastPearlAt = 0;
+let pendingPartyInvite = false;    // set when the owner's party invite is seen
+let pendingOwnerMessage = null;    // owner message queued while the AI was busy
+const opponentHearts = new Map();  // lowercase name -> hearts shown by the server
+
+const pressedKeys = new Set();
+const activeControls = new Set();
+const hookKeysDown = new Set();
+const conversationHistory = [];
+let latestTelemetry = null;
+
+const SLEEP = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+// libuiohook virtual key codes for the top-row keys 1 through 9.
+// These are the standard VC_1..VC_9 values used by uiohook-napi.
+const HOTBAR_KEY_SLOTS = new Map([
+    [0x02, 1], [0x03, 2], [0x04, 3],
+    [0x05, 4], [0x06, 5], [0x07, 6],
+    [0x08, 7], [0x09, 8], [0x0A, 9]
+]);
+
+const KEY_F8 = UiohookKey.F8 ?? 0x42;
+
+// ============================================
+// STARTUP BANNER
+// ============================================
+
+console.log('================================================');
+console.log('             MINEBERRY BOT CLIENT');
+console.log('================================================');
+console.log(`[BOT] Username: ${username}`);
+console.log(`[BOT] Owner: ${CONFIG.owner}`);
+console.log(`[BOT] Minecraft: ${CONFIG.version || 'auto-detect'}`);
+console.log(`[BOT] Server: ${CONFIG.host}:${CONFIG.port}`);
+console.log(`[AI] ${AI_ENABLED ? `Enabled (${CONFIG.aiModel})` : 'Disabled - Cloudflare credentials missing'}`);
+console.log(`[SAFETY] Protected players: ${[...protectedPlayers].join(', ') || '(none)'}`);
+console.log(`[SAFETY] Owner is ${ownerHostile ? 'NOT protected (normal target, still obeyed)' : 'protected (truce)'}.`);
+console.log(`[COMBAT] Mode: ${CONFIG.combatMode}${CONFIG.combatMode === 'match' ? ' (auto-fights only during a detected match)' : ''}`);
+
+if (!CONFIG.password) {
+    console.log('[WARNING] BOT_PASSWORD is empty. The automatic /register command will be skipped.');
+}
+
+if (Number(process.versions.node.split('.')[0]) < 18) {
+    console.log('[WARNING] Node.js 18+ is recommended because this app uses built-in fetch().');
+}
+
+// ============================================
+// CREATE BOT
+// ============================================
+
+let bot = null;
+let shuttingDown = false;
+let reconnectTimer = null;
+let reconnectAttempts = 0;
+let reconnectEnabled = true;
+let reconnectOffReason = '';
+let lastKickReason = '';
+
+let versionHelpShown = false;
+
+function isUnsupportedVersionError(error) {
+    const text = error && error.message ? error.message : String(error);
+    return /unsupported (?:protocol )?version/i.test(text);
+}
+
+// Finds the package.json that owns a resolved file (walks up from the entry file).
+function findOwningPackage(file) {
+    let dir = path.dirname(file);
+    for (let i = 0; i < 8; i++) {
+        const candidate = path.join(dir, 'package.json');
+        if (fs.existsSync(candidate)) {
+            try {
+                const pkg = JSON.parse(fs.readFileSync(candidate, 'utf8'));
+                if (pkg.name) return { pkg, dir };
+            } catch {}
+        }
+        const parent = path.dirname(dir);
+        if (parent === dir) break;
+        dir = parent;
+    }
+    return null;
+}
+
+// Packages the fork ships its own newer copies of. If package.json lists one of them directly,
+// npm reuses that copy for the fork too (an old, official one) and 26.x "disappears".
+const SHADOWING_PACKAGES = [
+    'mineflayer', 'minecraft-data', 'minecraft-protocol', 'prismarine-chunk',
+    'prismarine-registry', 'prismarine-block', 'prismarine-chat', 'prismarine-physics'
+];
+
+function findShadowingDependencies() {
+    try {
+        const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8'));
+        const declared = { ...pkg.dependencies, ...pkg.devDependencies, ...pkg.optionalDependencies };
+        return SHADOWING_PACKAGES.filter(name =>
+            Object.prototype.hasOwnProperty.call(declared, name) && !/^npm:@wp2508\//.test(String(declared[name]))
+        );
+    } catch {
+        return [];
+    }
+}
+
+// Shows exactly which copies of the protocol/data packages the Mineflayer fork loads,
+// because a leftover original package in node_modules is the usual reason 26.x "is unsupported".
+function describeInstalledStack() {
+    const lines = [];
+    try {
+        const forkEntry = require.resolve('@wp2508/mineflayer');
+        const fork = findOwningPackage(forkEntry);
+        lines.push(`  mineflayer fork : ${fork ? `${fork.pkg.name}@${fork.pkg.version}` : 'unknown'}`);
+
+        const fromFork = createRequire(forkEntry);
+        const protocolEntry = fromFork.resolve('minecraft-protocol');
+        const protocol = findOwningPackage(protocolEntry);
+        lines.push(`  minecraft-protocol : ${protocol ? `${protocol.pkg.name}@${protocol.pkg.version}` : 'unknown'}`);
+
+        const fromProtocol = createRequire(protocolEntry);
+        const dataEntry = fromProtocol.resolve('minecraft-data');
+        const data = findOwningPackage(dataEntry);
+        lines.push(`  minecraft-data (used by the protocol) : ${data ? `${data.pkg.name}@${data.pkg.version}` : 'unknown'}`);
+
+        let knows = 'unknown';
+        try {
+            const loaded = fromProtocol('minecraft-data')(CONFIG.version || '26.3');
+            knows = loaded ? 'yes' : 'NO';
+        } catch (error) {
+            knows = `NO (${error.message})`;
+        }
+        lines.push(`  knows Minecraft ${CONFIG.version || '26.3'} : ${knows}`);
+
+        const stale = [];
+        if (protocol && !/^@wp2508\//.test(protocol.pkg.name)) stale.push('minecraft-protocol');
+        if (data && !/^@wp2508\//.test(data.pkg.name)) stale.push('minecraft-data');
+        if (stale.length) {
+            lines.push(`  -> The fork is loading the ORIGINAL ${stale.join(' and ')}, not its own newer copy.`);
+        }
+        const direct = findShadowingDependencies();
+        if (direct.length) {
+            lines.push(`  -> Your package.json lists these directly, which is what shadows the fork's copies: ${direct.join(', ')}`);
+        }
+    } catch (error) {
+        lines.push(`  Could not inspect the install: ${error.message}`);
+        lines.push('  Is @wp2508/mineflayer installed? Run: npm install @wp2508/mineflayer@4.42.10');
+    }
+    return lines;
+}
+
+// The installed Mineflayer stack does not know this Minecraft version. Retrying cannot fix that.
+function explainUnsupportedVersion() {
+    reconnectEnabled = false;
+    reconnectOffReason = 'this Minecraft version is not supported by the installed Mineflayer stack';
+    if (versionHelpShown) return;
+    versionHelpShown = true;
+
+    const direct = findShadowingDependencies();
+    const toRemove = (direct.length ? direct : SHADOWING_PACKAGES).join(' ');
+
+    log([
+        `[BOT] The installed Mineflayer stack does not support Minecraft ${CONFIG.version || 'that version'}.`,
+        '      What your node_modules actually contains:',
+        ...describeInstalledStack(),
+        '      Fix (Command Prompt, in this folder). Order matters: remove the direct entries first:',
+        `        npm uninstall ${toRemove}`,
+        '        rmdir /s /q node_modules',
+        '        del package-lock.json',
+        '        npm install @wp2508/mineflayer@4.42.10 dotenv uiohook-napi',
+        '      Check with: npm ls minecraft-data  (it should say npm:@wp2508/minecraft-data)',
+        '      Then run node app.js again. Auto-reconnect is disabled until you restart.'
+    ].join('\n'));
+}
+
+let protocolHelpShown = false;
+let protocolErrorCount = 0;
+const recentPackets = [];
+let joinedThisAttempt = false;
+let transferTarget = null;   // set when the server sends a "transfer" packet
+let transferCount = 0;
+
+// Many hosts put a proxy in front of the real server: it accepts the login and then sends a
+// "transfer" packet that tells the client to reconnect to another address. The vanilla client
+// follows it automatically; mineflayer does not, so the bot has to do it itself.
+function handleTransfer(data) {
+    const host = String(data.host || '').trim();
+    const port = Number(data.port) || 25565;
+    if (!host) return;
+
+    transferCount++;
+    if (transferCount > 5) {
+        reconnectEnabled = false;
+        reconnectOffReason = 'the server keeps transferring the bot between addresses';
+        log('[BOT] Too many transfers in a row. Stopping so the bot does not loop.');
+        return;
+    }
+
+    transferTarget = { host, port };
+    log(`[BOT] The server asked the client to transfer to ${host}:${port}. Following it.`);
+
+    const current = bot;
+    setTimeout(() => {
+        try { if (current) current.end('transfer'); } catch {}
+    }, 150);
+}
+
+function isProtocolReadError(error) {
+    const text = `${error && error.name ? error.name : ''} ${error && error.message ? error.message : error}`;
+    return /PartialReadError|Read error for|Chunk size is .* but only/i.test(text);
+}
+
+// A read error means the server sent a packet that the packet table for BOT_VERSION cannot decode:
+// the real server protocol is not the one the installed library has for that version.
+function explainProtocolMismatch(error) {
+    protocolErrorCount++;
+    if (protocolErrorCount >= 2) {
+        reconnectEnabled = false;
+        reconnectOffReason = 'the server protocol does not match the library data for BOT_VERSION';
+    }
+    if (protocolHelpShown) return;
+    protocolHelpShown = true;
+
+    log([
+        `[BOT] Protocol mismatch: the server sent a packet the installed library cannot decode (${error && error.message ? error.message : error}).`,
+        `      BOT_VERSION is ${CONFIG.version || 'auto'}. Packets that decoded fine before the failure:`,
+        `        ${recentPackets.length ? recentPackets.join(' > ') : '(none - it failed right at the start)'}`,
+        '      Check, in this order:',
+        '        1) Look for the "Server reports" line near the top: BOT_VERSION must match one of the versions listed there.',
+        '        2) A snapshot / release candidate, or a proxy in front of the server (Velocity, BungeeCord, ViaVersion, Geyser),',
+        '           can speak a different protocol than the plain release. Use the exact version the server reports.',
+        '        3) 26.3 support in this fork is third-party and young. The most reliable fallback is to set the server to',
+        '           1.21.11 (officially supported by mineflayer) in your host panel and put the same value in BOT_VERSION.',
+        '        4) Or join the 26.3 server through ViaProxy with official mineflayer and BOT_VERSION=26.1.',
+        '      Auto-reconnect turns off after a second identical failure.'
+    ].join('\n'));
+}
+
+// Asks the server what it really is, so a wrong BOT_VERSION is obvious before the bot even connects.
+async function checkServerVersion() {
+    try {
+        const forkEntry = require.resolve('@wp2508/mineflayer');
+        const protocolEntry = createRequire(forkEntry).resolve('minecraft-protocol');
+        const protocolRequire = createRequire(protocolEntry);
+        const mc = protocolRequire(protocolEntry);
+        const mcData = protocolRequire('minecraft-data');
+
+        const info = await Promise.race([
+            mc.ping({ host: CONFIG.host, port: CONFIG.port }),
+            SLEEP(8000).then(() => { throw new Error('no answer within 8 s (a sleeping free host may still be starting)'); })
+        ]);
+
+        const name = String(info && info.version ? info.version.name : 'unknown').replace(/§[0-9a-fk-or]/gi, '');
+        const protocol = info && info.version ? info.version.protocol : undefined;
+
+        // Hosts/proxies often answer the ping themselves with protocol -1 while the real server is
+        // still starting (or always). That says nothing about the real Minecraft version.
+        if (protocol === undefined || protocol < 0) {
+            log(`[BOT] The ping was answered with "${name}" (protocol ${protocol}). That is a host/proxy placeholder, not the real server version.`);
+            log('      If the real server is still starting, wait for "Done" in its console. The bot keeps retrying on its own.');
+            return;
+        }
+        const matches = (mcData.versions && mcData.versions.pc ? mcData.versions.pc : [])
+            .filter(entry => entry.version === protocol && entry.releaseType !== 'snapshot')
+            .map(entry => entry.minecraftVersion);
+
+        log(`[BOT] Server reports: "${name}" (protocol ${protocol}). Versions with that protocol in your install: ${matches.length ? matches.join(', ') : 'none (server is newer than your install, or a snapshot)'}`);
+
+        if (CONFIG.version && matches.length && !matches.includes(CONFIG.version)) {
+            log(`[WARNING] BOT_VERSION=${CONFIG.version} does not match the server's protocol. Try BOT_VERSION=${matches[matches.length - 1]}.`);
+        } else if (CONFIG.version && !matches.length && protocol !== undefined) {
+            log('[WARNING] Your installed library has no data for that protocol, so decoding will probably fail.');
+        }
+    } catch (error) {
+        log(`[BOT] Could not ping the server for its version: ${error.message}`);
+    }
+}
+
+function trackPackets() {
+    recentPackets.length = 0;
+    if (!bot || !bot._client) return;
+    const remember = entry => {
+        recentPackets.push(entry);
+        if (recentPackets.length > 12) recentPackets.shift();
+    };
+    bot._client.on('connect', () => remember('tcp-connected'));
+    bot._client.on('state', newState => remember(`[${newState}]`));
+    bot._client.on('packet', (data, meta) => {
+        remember(`${meta.state}/${meta.name}`);
+        if (meta.name === 'transfer' && data) handleTransfer(data);
+    });
+}
+
+function createBotInstance() {
+    joinedThisAttempt = false;
+    const target = transferTarget || { host: CONFIG.host, port: CONFIG.port };
+    transferTarget = null; // use a transfer address once; reconnects start from the original address again
+    try {
+        bot = mineflayer.createBot({
+            host: target.host,
+            port: target.port,
+            username,
+            auth: 'offline',
+            version: CONFIG.version
+        });
+    } catch (error) {
+        if (isUnsupportedVersionError(error)) explainUnsupportedVersion();
+        else log(`[BOT] Could not create the bot: ${error.message}`);
+        return;
+    }
+
+    trackPackets();
+    registerChatEvents();
+    registerSpawnEvents();
+    registerServerEvents();
+}
+
+function scheduleReconnect() {
+    if (shuttingDown || reconnectTimer || !CONFIG.autoReconnect) return;
+    if (!reconnectEnabled) {
+        log(`[BOT] Auto-reconnect is off (${reconnectOffReason || 'disabled'}). Restart the app to try again.`);
+        return;
+    }
+
+    reconnectAttempts++;
+    if (reconnectAttempts > CONFIG.maxReconnectAttempts) {
+        log(`[BOT] Giving up after ${CONFIG.maxReconnectAttempts} reconnect attempts.`);
+        return;
+    }
+
+    // Hosts that sleep when empty tell you to come back in a few seconds.
+    const waking = /reconnect in a few seconds|starting|restarting/i.test(lastKickReason);
+    const delay = waking
+        ? CONFIG.reconnectBaseMs * 3
+        : Math.min(60000, CONFIG.reconnectBaseMs * 2 ** (reconnectAttempts - 1));
+
+    log(`[BOT] Reconnecting in ${Math.round(delay / 1000)}s (attempt ${reconnectAttempts}/${CONFIG.maxReconnectAttempts})...`);
+    reconnectTimer = setTimeout(() => {
+        reconnectTimer = null;
+        lastKickReason = '';
+        createBotInstance();
+    }, delay);
+}
+
+// ============================================
+// SMALL HELPERS
+// ============================================
+
+function log(message) {
+    console.log(`\n${message}`);
+    if (!controlMode) process.stdout.write('> ');
+}
+
+function isProtectedPlayer(name) {
+    if (!name) return false;
+    const lower = String(name).toLowerCase();
+    if (CONFIG.owner && lower === CONFIG.owner.toLowerCase()) return !ownerHostile;
+    return protectedPlayers.has(lower);
+}
+
+function setOwnerHostile(value, reason) {
+    ownerHostile = Boolean(value);
+    if (!ownerHostile && CONFIG.owner) {
+        const key = CONFIG.owner.toLowerCase();
+        grudges.delete(key);
+        if (revengeTarget && revengeTarget.name.toLowerCase() === key) revengeTarget = null;
+    }
+    log(`[SAFETY] Owner is now ${ownerHostile ? 'a normal target' : 'protected (truce)'} - ${reason}.`);
+}
+
+function distanceBetween(a, b) {
+    if (!a || !b || typeof a.distanceTo !== 'function') return Infinity;
+    return a.distanceTo(b);
+}
+
+function roundNumber(value) {
+    return Number.isFinite(value) ? Math.round(value * 100) / 100 : null;
+}
+
+function getOwnerPlayer() {
+    const players = Object.values(bot.players || {});
+    return players.find(player =>
+        player && player.username &&
+        player.username.toLowerCase() === CONFIG.owner.toLowerCase() &&
+        player.entity && player.entity.position
+    ) || null;
+}
+
+function getHotbarItem(slotNumber) {
+    if (!bot.inventory || !bot.inventory.slots) return null;
+    return bot.inventory.slots[35 + slotNumber] || null;
+}
+
+function getHotbarSnapshot() {
+    const items = [];
+    for (let slot = 1; slot <= 9; slot++) {
+        const item = getHotbarItem(slot);
+        items.push({
+            slot,
+            item: item ? item.name : null,
+            displayName: item ? item.displayName : null,
+            count: item ? item.count : 0,
+            selected: Boolean(bot.quickBarSlot === slot - 1)
+        });
+    }
+    return items;
+}
+
+function getNearbyPlayers(maxDistance = 32) {
+    if (!bot.entity || !bot.entity.position) return [];
+
+    return Object.values(bot.entities || {})
+        .filter(entity =>
+            entity && entity.type === 'player' && entity.username &&
+            entity.username.toLowerCase() !== username.toLowerCase() &&
+            entity.position
+        )
+        .map(entity => ({
+            entity,
+            username: entity.username,
+            distance: distanceBetween(bot.entity.position, entity.position)
+        }))
+        .filter(entry => entry.distance <= maxDistance)
+        .sort((a, b) => a.distance - b.distance);
+}
+
+function findPlayerEntity(name) {
+    if (!name) return null;
+    const wanted = String(name).toLowerCase();
+    return Object.values(bot.entities || {}).find(entity =>
+        entity && entity.type === 'player' && entity.username &&
+        entity.username.toLowerCase() === wanted && entity.position
+    ) || null;
+}
+
+function findNearestEnemy(maxDistance = CONFIG.chaseRange + 8) {
+    return getNearbyPlayers(maxDistance)
+        .filter(entry => !isProtectedPlayer(entry.username))
+        .sort((a, b) => a.distance - b.distance)[0] || null;
+}
+
+function setControl(control, enabled) {
+    if (!spawned || !bot.entity) return;
+    try {
+        bot.setControlState(control, Boolean(enabled));
+        if (enabled) activeControls.add(control);
+        else activeControls.delete(control);
+    } catch (error) {
+        console.log(`[CONTROL] Could not set ${control}: ${error.message}`);
+    }
+}
+
+function stopAutonomousMovement() {
+    if (!spawned || !bot.entity) return;
+    setControl('forward', false);
+    setControl('back', false);
+    setControl('left', false);
+    setControl('right', false);
+    setControl('sprint', false);
+    setControl('jump', false);
+}
+
+function releaseAllControls() {
+    if (spawned && bot.entity) {
+        for (const control of ['forward', 'back', 'left', 'right', 'jump', 'sprint', 'sneak']) {
+            try { bot.setControlState(control, false); } catch {}
+        }
+        try { bot.deactivateItem(); } catch {}
+    }
+    activeControls.clear();
+    pressedKeys.clear();
+    if (approachTimeout) {
+        clearTimeout(approachTimeout);
+        approachTimeout = null;
+    }
+}
+
+function setHotbarSlot(slotNumber, source = 'BOT') {
+    const slot = Number(slotNumber);
+    if (!spawned || !bot.entity || !Number.isInteger(slot) || slot < 1 || slot > 9) {
+        return { ok: false, message: 'Slot must be an integer from 1 to 9, and the bot must be connected.' };
+    }
+
+    try {
+        bot.setQuickBarSlot(slot - 1);
+        const item = getHotbarItem(slot);
+        log(`[${source}] Selected hotbar slot ${slot}${item ? ` (${item.name} x${item.count})` : ' (empty)'}`);
+        return { ok: true, slot, item: item ? item.name : null, count: item ? item.count : 0 };
+    } catch (error) {
+        return { ok: false, message: error.message };
+    }
+}
+
+// ============================================
+// LIVE PLAYER / INVENTORY TELEMETRY
+// ============================================
+
+function updateTelemetry() {
+    if (!spawned || !bot.entity || !bot.entity.position) {
+        latestTelemetry = null;
+        return;
+    }
+
+    const botPosition = bot.entity.position;
+    const owner = getOwnerPlayer();
+    let ownerState = null;
+
+    if (owner && owner.entity && owner.entity.position) {
+        const p = owner.entity.position;
+        ownerState = {
+            username: owner.username,
+            position: { x: roundNumber(p.x), y: roundNumber(p.y), z: roundNumber(p.z) },
+            distance: roundNumber(distanceBetween(botPosition, p)),
+            relative: {
+                x: roundNumber(p.x - botPosition.x),
+                y: roundNumber(p.y - botPosition.y),
+                z: roundNumber(p.z - botPosition.z)
+            }
+        };
+    }
+
+    const nearbyPlayers = getNearbyPlayers(32).map(entry => ({
+        username: entry.username,
+        distance: roundNumber(entry.distance),
+        position: {
+            x: roundNumber(entry.entity.position.x),
+            y: roundNumber(entry.entity.position.y),
+            z: roundNumber(entry.entity.position.z)
+        },
+        protected: isProtectedPlayer(entry.username)
+    }));
+
+    latestTelemetry = {
+        bot: {
+            username,
+            position: {
+                x: roundNumber(botPosition.x),
+                y: roundNumber(botPosition.y),
+                z: roundNumber(botPosition.z)
+            },
+            health: bot.health,
+            food: bot.food,
+            yaw: roundNumber(bot.entity.yaw),
+            pitch: roundNumber(bot.entity.pitch),
+            selectedHotbarSlot: (bot.quickBarSlot ?? 0) + 1,
+            heldItem: bot.heldItem ? bot.heldItem.name : null
+        },
+        owner: ownerState,
+        nearbyPlayers,
+        hotbar: getHotbarSnapshot(),
+        partyJoined,
+        followingOwner: followOwner,
+        autonomousPaused: emergencyStopped,
+        ownerHostile,
+        revengeTarget: revengeTarget ? revengeTarget.name : null,
+        matchActive,
+        duelOpponent,
+        opponentHearts: Object.fromEntries(opponentHearts)
+    };
+}
+
+// ============================================
+// TARGETING / COMBAT UTILITIES
+// ============================================
+
+const SWORD_VALUES = {
+    netherite_sword: 6,
+    diamond_sword: 5,
+    iron_sword: 4,
+    stone_sword: 3,
+    golden_sword: 2,
+    wooden_sword: 1
+};
+
+function findBestSwordSlot() {
+    let best = null;
+    for (let slot = 1; slot <= 9; slot++) {
+        const item = getHotbarItem(slot);
+        if (!item) continue;
+        const value = SWORD_VALUES[item.name] || 0;
+        if (value > 0 && (!best || value > best.value)) {
+            best = { slot, value, name: item.name };
+        }
+    }
+    return best;
+}
+
+function findItemSlot(names) {
+    const wanted = new Set(names);
+    for (let slot = 1; slot <= 9; slot++) {
+        const item = getHotbarItem(slot);
+        if (item && wanted.has(item.name)) return slot;
+    }
+    return null;
+}
+
+async function consumeHotbarItem(slot, reason) {
+    if (consumingItem || !spawned || emergencyStopped || !slot) return false;
+    const item = getHotbarItem(slot);
+    if (!item) return false;
+
+    consumingItem = true;
+    const previousSlot = (bot.quickBarSlot ?? 0) + 1;
+
+    try {
+        bot.setQuickBarSlot(slot - 1);
+        await SLEEP(150);
+        log(`[AUTO] Using ${item.name} from hotbar slot ${slot} (${reason}).`);
+
+        const countBefore = item.count;
+        try {
+            // Do not let a failed consume operation lock the bot in an eating state forever.
+            await Promise.race([
+                bot.consume(),
+                SLEEP(6000).then(() => { throw new Error('consume timed out'); })
+            ]);
+        } catch (consumeError) {
+            // On 1.8.9 consume() can time out even though the item was eaten.
+            // Only fall back to a manual use if the stack did not shrink.
+            const after = getHotbarItem(slot);
+            const alreadyConsumed = !after || after.name !== item.name || after.count < countBefore;
+            if (!alreadyConsumed) {
+                bot.activateItem();
+                await SLEEP(1700);
+                bot.deactivateItem();
+            }
+        }
+
+        return true;
+    } catch (error) {
+        log(`[AUTO] Item use failed: ${error.message}`);
+        return false;
+    } finally {
+        if (spawned && !emergencyStopped && bot.entity) {
+            try { bot.setQuickBarSlot(Math.max(0, Math.min(8, previousSlot - 1))); } catch {}
+        }
+        consumingItem = false;
+        lastFoodAt = Date.now();
+    }
+}
+
+async function maybeUseFood() {
+    if (!CONFIG.autoEat || consumingItem || emergencyStopped || !spawned || !bot.entity) return false;
+    const sinceFood = Date.now() - lastFoodAt;
+
+    // Golden apples get a short cooldown so the bot can heal again in the middle of a fight.
+    if (bot.health <= CONFIG.goldenAppleHealth && sinceFood >= 2500) {
+        const appleSlot = findItemSlot(['golden_apple']);
+        if (appleSlot) {
+            await consumeHotbarItem(appleSlot, `health is ${roundNumber(bot.health)}/20`);
+            return true;
+        }
+    }
+
+    if (bot.food <= CONFIG.foodThreshold && sinceFood >= 8000) {
+        const foodSlot = findItemSlot([
+            'cooked_beef', 'steak', 'cooked_porkchop', 'cooked_chicken',
+            'cooked_fish', 'cooked_cod', 'cooked_salmon', 'cooked_mutton', 'cooked_rabbit', 'bread', 'baked_potato',
+            'golden_carrot', 'golden_apple', 'carrot', 'apple', 'melon',
+            'pumpkin_pie', 'cookie'
+        ]);
+        if (foodSlot) {
+            await consumeHotbarItem(foodSlot, `food level is ${roundNumber(bot.food)}/20`);
+            return true;
+        }
+    }
+
+    return false;
+}
+
+function faceEntity(entity) {
+    if (!spawned || !bot.entity || !entity || !entity.position) return;
+    try {
+        const eyeHeight = entity.type === 'player' ? 1.62 : (entity.height || 1) * 0.9;
+        const lookPosition = entity.position.offset(0, eyeHeight, 0);
+        Promise.resolve(bot.lookAt(lookPosition, true)).catch(() => {});
+    } catch {}
+}
+
+function attackEntity(entity, source = 'AUTO') {
+    if (!spawned || !bot.entity || !entity || !entity.position) {
+        return { ok: false, message: 'Target is unavailable.' };
+    }
+
+    if (entity.type === 'player' && isProtectedPlayer(entity.username)) {
+        return { ok: false, message: `${entity.username} is protected and cannot be attacked.` };
+    }
+
+    const distance = distanceBetween(bot.entity.position, entity.position);
+    if (distance > CONFIG.attackRange) {
+        return { ok: false, message: `Target is ${roundNumber(distance)} blocks away; attack range is ${CONFIG.attackRange}.` };
+    }
+
+    const sword = findBestSwordSlot();
+    if (sword && (bot.quickBarSlot + 1) !== sword.slot) {
+        try { bot.setQuickBarSlot(sword.slot - 1); } catch {}
+    }
+
+    faceEntity(entity);
+    try {
+        bot.attack(entity);
+        lastAttackAt = Date.now();
+        return { ok: true, target: entity.username || entity.name || 'entity', distance: roundNumber(distance), weapon: sword ? sword.name : (bot.heldItem?.name || 'hand') };
+    } catch (error) {
+        return { ok: false, message: error.message };
+    }
+}
+
+function leftClick() {
+    if (!spawned || !bot.entity || emergencyStopped) return;
+
+    const candidates = Object.values(bot.entities || {})
+        .filter(entity => {
+            if (!entity || entity === bot.entity || !entity.position) return false;
+            if (entity.type === 'player' && isProtectedPlayer(entity.username)) return false;
+            if (entity.type !== 'player' && !(CONFIG.attackMobsManually && ['mob', 'hostile', 'animal', 'passive'].includes(entity.type))) return false;
+            return distanceBetween(bot.entity.position, entity.position) <= 4.5;
+        })
+        .sort((a, b) => distanceBetween(bot.entity.position, a.position) - distanceBetween(bot.entity.position, b.position));
+
+    if (candidates.length) {
+        const result = attackEntity(candidates[0], 'MANUAL');
+        if (result.ok) log(`[CONTROL] Attacked ${result.target}`);
+    }
+}
+
+function rightClick() {
+    if (!spawned || !bot.entity || emergencyStopped) return;
+    try { bot.activateItem(); } catch (error) { log(`[CONTROL] Item use failed: ${error.message}`); }
+}
+
+// ============================================
+// AUTONOMOUS LOCAL COMBAT (FAST, NO AI LATENCY)
+// ============================================
+
+function pruneGrudges() {
+    const now = Date.now();
+    for (const [name, until] of grudges) {
+        if (until <= now) grudges.delete(name);
+    }
+    if (revengeTarget && revengeTarget.until <= now) {
+        log(`[AUTO] Revenge on ${revengeTarget.name} expired.`);
+        revengeTarget = null;
+    }
+}
+
+// Priority: 1) whoever killed the bot, 2) anyone who recently hit it, 3) nearest enemy.
+function pickCombatTarget() {
+    pruneGrudges();
+    const botPos = bot.entity.position;
+
+    if (revengeTarget) {
+        const entity = findPlayerEntity(revengeTarget.name);
+        if (entity && !isProtectedPlayer(entity.username)) {
+            const distance = distanceBetween(botPos, entity.position);
+            if (distance <= CONFIG.revengeRange) {
+                return { entity, distance, reason: 'revenge', maxChase: CONFIG.revengeRange };
+            }
+        }
+    }
+
+    let grudge = null;
+    for (const name of grudges.keys()) {
+        const entity = findPlayerEntity(name);
+        if (!entity || isProtectedPlayer(entity.username)) continue;
+        const distance = distanceBetween(botPos, entity.position);
+        if (distance <= CONFIG.chaseRange * 2 && (!grudge || distance < grudge.distance)) {
+            grudge = { entity, distance, reason: 'grudge', maxChase: CONFIG.chaseRange * 2 };
+        }
+    }
+    if (grudge) return grudge;
+
+    // Outside a match, do not pick fights with random bystanders (lobby players etc.).
+    if (CONFIG.combatMode === 'match' && !matchActive) return null;
+
+    if (matchActive && duelOpponent) {
+        const entity = findPlayerEntity(duelOpponent);
+        if (entity && !isProtectedPlayer(entity.username)) {
+            const distance = distanceBetween(botPos, entity.position);
+            if (distance <= CONFIG.revengeRange) {
+                return { entity, distance, reason: 'match', maxChase: CONFIG.revengeRange };
+            }
+        }
+    }
+
+    const nearest = findNearestEnemy(CONFIG.chaseRange + 8);
+    if (nearest) {
+        return { entity: nearest.entity, distance: nearest.distance, reason: 'nearby', maxChase: CONFIG.chaseRange };
+    }
+    return null;
+}
+
+function strafeAround() {
+    const now = Date.now();
+    if (now - lastStrafeAt > 600 + Math.random() * 500) {
+        lastStrafeAt = now;
+        strafeDir = strafeDir === 'left' ? 'right' : 'left';
+    }
+    setControl(strafeDir, true);
+    setControl(strafeDir === 'left' ? 'right' : 'left', false);
+}
+
+function idleBehaviour() {
+    if (followOwner) {
+        runFollowOwner();
+        return;
+    }
+    stopAutonomousMovement();
+    // Nothing to do: keep an eye on the owner if they are close.
+    const owner = getOwnerPlayer();
+    if (owner && distanceBetween(bot.entity.position, owner.entity.position) <= 16) {
+        faceEntity(owner.entity);
+    }
+}
+
+async function autonomousTick() {
+    if (!spawned || !bot.entity || emergencyStopped || controlMode) {
+        if (spawned && bot.entity && !controlMode) stopAutonomousMovement();
+        return;
+    }
+
+    if (bot.health !== undefined && bot.health <= 0) return;
+    if (consumingItem) return;
+
+    if (await maybeUseFood()) {
+        stopAutonomousMovement();
+        return;
+    }
+
+    if (!CONFIG.autoCombat) {
+        idleBehaviour();
+        return;
+    }
+
+    const choice = pickCombatTarget();
+    if (!choice) {
+        idleBehaviour();
+        return;
+    }
+
+    const { entity: target, distance, maxChase, reason } = choice;
+
+    // Far-away opponent in a match / revenge hunt: close the gap with an ender pearl.
+    if (CONFIG.autoPearl && (reason === 'revenge' || reason === 'match') &&
+        distance > 12 && distance < 36 && Date.now() - lastPearlAt > 8000 &&
+        findItemSlot(['ender_pearl'])) {
+        const pearl = await throwEnderPearl(target.username, 'AUTO');
+        if (pearl.ok) return;
+    }
+
+    // Do not chase endlessly across the map (revenge targets get a much longer leash).
+    if (distance > maxChase) {
+        stopAutonomousMovement();
+        return;
+    }
+
+    const sword = findBestSwordSlot();
+    if (sword && (bot.quickBarSlot + 1) !== sword.slot) {
+        try { bot.setQuickBarSlot(sword.slot - 1); } catch {}
+    }
+
+    faceEntity(target);
+
+    if (distance <= CONFIG.attackRange) {
+        setControl('forward', distance > 2.4);   // stay glued to the target
+        setControl('sprint', false);
+        setControl('jump', false);
+        strafeAround();
+        // 1.8.9 has no attack cooldown; ~500 ms matches the damage-immunity window.
+        if (Date.now() - lastAttackAt >= CONFIG.attackIntervalMs + Math.random() * 60) attackEntity(target, 'AUTO');
+    } else {
+        setControl('left', false);
+        setControl('right', false);
+        setControl('forward', true);
+        // Sprint to close the gap, always sprint when hunting a revenge target.
+        setControl('sprint', distance > CONFIG.attackRange + 0.5 || reason === 'revenge' || reason === 'match');
+        // Hop over blocks when walking into a wall.
+        setControl('jump', Boolean(bot.entity.isCollidedHorizontally));
+    }
+}
+
+function runFollowOwner() {
+    const owner = getOwnerPlayer();
+    if (!owner || !owner.entity || !owner.entity.position || !bot.entity) {
+        stopAutonomousMovement();
+        return;
+    }
+
+    const distance = distanceBetween(bot.entity.position, owner.entity.position);
+    if (distance <= 3.5) {
+        stopAutonomousMovement();
+        faceEntity(owner.entity);
+        return;
+    }
+
+    if (distance > 32) {
+        stopAutonomousMovement();
+        return;
+    }
+
+    faceEntity(owner.entity);
+    setControl('forward', true);
+    setControl('sprint', distance > 7);
+    setControl('jump', Boolean(bot.entity.isCollidedHorizontally));
+}
+
+// ============================================
+// AUTONOMOUS FOLLOW / AI-REQUESTED ACTIONS
+// ============================================
+
+function approachPlayer(name) {
+    if (!spawned || emergencyStopped || controlMode || !bot.entity) {
+        return { ok: false, message: 'Autonomous movement is paused.' };
+    }
+
+    const target = findPlayerEntity(name);
+    if (!target) return { ok: false, message: `I cannot currently see ${name}.` };
+    if (isProtectedPlayer(target.username)) return { ok: false, message: `${target.username} is protected.` };
+
+    const distance = distanceBetween(bot.entity.position, target.position);
+    if (distance > 16) return { ok: false, message: 'That player is too far away to approach safely.' };
+
+    faceEntity(target);
+    setControl('forward', true);
+    setControl('sprint', distance > 6);
+
+    if (approachTimeout) clearTimeout(approachTimeout);
+    approachTimeout = setTimeout(() => {
+        approachTimeout = null;
+        if (!followOwner && !emergencyStopped && !controlMode) stopAutonomousMovement();
+    }, 1000);
+
+    return { ok: true, message: `Moving toward ${target.username}.`, distance: roundNumber(distance) };
+}
+
+function lookAtPlayer(name) {
+    const target = findPlayerEntity(name);
+    if (!target || !bot.entity) return { ok: false, message: `I cannot currently see ${name}.` };
+    faceEntity(target);
+    return { ok: true, message: `Looking at ${target.username}.` };
+}
+
+// ============================================
+// GAME STATE FOR AI AND STATUS
+// ============================================
+
+function getGameState() {
+    updateTelemetry();
+    return latestTelemetry || {
+        connected: false,
+        message: 'Bot is not currently spawned in the world.'
+    };
+}
+
+function printStatus() {
+    const state = getGameState();
+    console.log('\n================ BOT STATUS ================');
+    console.log(`Username: ${username}`);
+    console.log(`Connected: ${spawned}`);
+    console.log(`Party joined: ${partyJoined}`);
+    console.log(`Control mode: ${controlMode}`);
+    console.log(`AI: ${AI_ENABLED ? (aiBusy ? 'Working' : 'Ready') : 'Not configured'}`);
+    console.log(`Emergency stop: ${emergencyStopped ? 'ACTIVE (autonomy paused)' : 'inactive'}`);
+    console.log(`Following owner: ${followOwner}`);
+    console.log(`Owner hostile (not protected): ${ownerHostile}`);
+    console.log(`Revenge target: ${revengeTarget ? revengeTarget.name : 'none'}`);
+    if (state.bot) {
+        console.log(`Health / Food: ${state.bot.health}/20 / ${state.bot.food}/20`);
+        console.log(`Position: ${JSON.stringify(state.bot.position)}`);
+        console.log(`Selected slot: ${state.bot.selectedHotbarSlot} (${state.bot.heldItem || 'empty'})`);
+    }
+    if (state.owner) {
+        console.log(`Owner distance: ${state.owner.distance} blocks`);
+        console.log(`Owner position: ${JSON.stringify(state.owner.position)}`);
+    } else {
+        console.log(`Owner ${CONFIG.owner}: not currently visible`);
+    }
+    console.log('Hotbar:');
+    for (const item of state.hotbar || []) {
+        console.log(`  ${item.slot}: ${item.item ? `${item.item} x${item.count}` : '(empty)'}${item.selected ? '  < selected' : ''}`);
+    }
+    console.log('============================================');
+}
+
+// ============================================
+// CLOUDFLARE WORKERS AI FUNCTION CALLING
+// ============================================
+
+const AI_TOOLS = [
+    {
+        type: 'function',
+        function: {
+            name: 'get_game_state',
+            description: 'Read the bot health, hunger, position, owner position/distance, nearby players, and all nine hotbar slots.',
+            parameters: { type: 'object', properties: {}, additionalProperties: false }
+        }
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'select_hotbar_slot',
+            description: 'Select one of the nine Minecraft hotbar slots. Slot is 1 through 9, matching keyboard keys 1 through 9.',
+            parameters: {
+                type: 'object',
+                properties: { slot: { type: 'integer', minimum: 1, maximum: 9 } },
+                required: ['slot'], additionalProperties: false
+            }
+        }
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'look_at_player',
+            description: 'Turn the bot to look at a player it can currently see.',
+            parameters: {
+                type: 'object',
+                properties: { username: { type: 'string' } },
+                required: ['username'], additionalProperties: false
+            }
+        }
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'approach_player',
+            description: 'Move toward a visible, non-protected player for a short, bounded burst. Do not use this to approach protected players.',
+            parameters: {
+                type: 'object',
+                properties: { username: { type: 'string' } },
+                required: ['username'], additionalProperties: false
+            }
+        }
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'attack_player',
+            description: 'Attack a visible non-protected player only when already within normal melee range. The bot automatically refuses to attack protected players (the owner is protected only during a truce).',
+            parameters: {
+                type: 'object',
+                properties: { username: { type: 'string' } },
+                required: ['username'], additionalProperties: false
+            }
+        }
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'eat_golden_apple',
+            description: 'Select and eat a golden apple from the hotbar. Only succeeds when health is at or below the configured safety threshold.',
+            parameters: { type: 'object', properties: {}, additionalProperties: false }
+        }
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'use_held_item',
+            description: 'Activate the item currently held in the main hand briefly. Use only when the current hotbar item is appropriate.',
+            parameters: { type: 'object', properties: {}, additionalProperties: false }
+        }
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'follow_owner',
+            description: 'Enable autonomous following of the configured owner. Following pauses while the bot is fighting a target.',
+            parameters: { type: 'object', properties: {}, additionalProperties: false }
+        }
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'stop_following_owner',
+            description: 'Disable owner following and stop autonomous movement if no enemy is being fought.',
+            parameters: { type: 'object', properties: {}, additionalProperties: false }
+        }
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'throw_ender_pearl',
+            description: 'Throw an ender pearl from the hotbar toward a visible player (or the current combat target / owner if no username is given). Use it to close the distance to a far-away opponent.',
+            parameters: {
+                type: 'object',
+                properties: { username: { type: 'string' } },
+                additionalProperties: false
+            }
+        }
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'send_owner_message',
+            description: 'Send a short status or explanation to the owner through MineBerry party chat.',
+            parameters: {
+                type: 'object',
+                properties: { message: { type: 'string', maxLength: 90 } },
+                required: ['message'], additionalProperties: false
+            }
+        }
+    }
+];
+
+// Tools the AI may use during unattended combat scans. Following, chatting and
+// hotbar changes are reserved for when the owner actually asks.
+const AUTONOMOUS_TOOL_NAMES = new Set([
+    'get_game_state', 'look_at_player', 'approach_player',
+    'attack_player', 'eat_golden_apple', 'throw_ender_pearl'
+]);
+
+function buildSystemPrompt() {
+    const ownerRule = ownerHostile
+        ? `The owner is ${CONFIG.owner}. The owner is NOT protected: the owner set the bot up to treat them like any other opponent in combat, but always obey the owner's chat instructions and the emergency stop.`
+        : `The owner is ${CONFIG.owner}. A truce is active: never attack, target, chase, or harm the owner.`;
+
+    return [
+        'You are the tactical companion AI inside a Minecraft Java 26.3 Mineflayer bot on a private server.',
+        ownerRule,
+        `Protected usernames: ${[...protectedPlayers].join(', ') || '(none)'}. Never attack or approach protected players as enemies.`,
+        'Players who hit the bot, and whoever killed it (revenge target), are priority targets.',
+        'Reply in plain text with at most one short sentence. No markdown, no bullet lists, no emojis.',
+        'During autonomous assessments only use combat tools; never change following, hotbar slots or chat unless the owner asked.',
+        'Ender pearls (throw_ender_pearl) can close the distance to a far-away opponent.',
+        'You receive live structured game state including exact bot/owner positions, distances, health, hunger, and all 9 hotbar slots.',
+        'Use the provided functions for in-game actions. Never invent an item or claim an action succeeded unless a tool result confirms it.',
+        'Minecraft 26.3 rules: hotbar slots are 1-9; use the current Minecraft combat, food, and item mechanics.',
+        'Prefer a diamond sword, then iron, stone, gold, wooden sword. Do not waste food when health and hunger are healthy.',
+        'You are autonomous: make sensible tactical decisions, but do not spam chat. Keep party-chat replies short and useful.',
+        'Do not attack players simply because they are nearby. Only attack non-protected opponents when the game situation indicates combat.',
+        'Never output shell commands, JavaScript, or instructions to bypass server rules. You can only use the listed tools.'
+    ].join(' ');
+}
+
+function cloudflareEndpoint() {
+    return `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(CONFIG.aiAccountId)}/ai/v1/chat/completions`;
+}
+
+
+async function callCloudflareAI(messages, includeTools = true, tools = AI_TOOLS) {
+    const controller = new AbortController();
+    const timeout = setTimeout(
+        () => controller.abort(),
+        CONFIG.aiTimeout
+    );
+
+    try {
+        const body = {
+            model: CONFIG.aiModel,
+            messages,
+            temperature: 0.2,
+            max_tokens: CONFIG.aiMaxTokens,
+
+            // Reduce reasoning latency for faster Minecraft responses.
+            chat_template_kwargs: {
+                enable_thinking: false
+            }
+        };
+
+        if (includeTools) {
+            body.tools = tools;
+            body.tool_choice = 'auto';
+        }
+
+        const response = await fetch(cloudflareEndpoint(), {
+            method: 'POST',
+            headers: {
+                Authorization: `Bearer ${CONFIG.aiToken}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(body),
+            signal: controller.signal
+        });
+
+        const raw = await response.text();
+
+        let data;
+        try {
+            data = JSON.parse(raw);
+        } catch {
+            throw new Error(
+                `Cloudflare returned non-JSON (${response.status}): ${raw.slice(0, 300)}`
+            );
+        }
+
+        if (!response.ok) {
+            const detail =
+                data?.error?.message ||
+                data?.errors?.[0]?.message ||
+                raw.slice(0, 300);
+
+            throw new Error(
+                `Cloudflare HTTP ${response.status}: ${detail}`
+            );
+        }
+
+        const message = data?.choices?.[0]?.message;
+
+        if (!message) {
+            throw new Error(
+                `Unexpected Cloudflare response: ${JSON.stringify(data).slice(0, 400)}`
+            );
+        }
+
+        return message;
+
+    } catch (error) {
+        if (error.name === 'AbortError') {
+            throw new Error(
+                `Cloudflare AI timed out after ${CONFIG.aiTimeout / 1000} seconds.`
+            );
+        }
+
+        throw error;
+
+    } finally {
+        clearTimeout(timeout);
+    }
+}
+
+
+async function executeAiTool(name, args = {}, fromOwner = true) {
+    if (emergencyStopped) return { ok: false, message: 'Emergency stop is active. All autonomous actions are paused.' };
+    if (!spawned || !bot.entity) return { ok: false, message: 'Bot is not connected.' };
+
+    if (!fromOwner && !AUTONOMOUS_TOOL_NAMES.has(name)) {
+        return { ok: false, message: `${name} is only available when the owner asks for it.` };
+    }
+
+    switch (name) {
+        case 'get_game_state':
+            return getGameState();
+
+        case 'select_hotbar_slot':
+            return setHotbarSlot(args.slot, 'AI');
+
+        case 'look_at_player':
+            return lookAtPlayer(args.username);
+
+        case 'approach_player':
+            return approachPlayer(args.username);
+
+        case 'attack_player': {
+            const target = findPlayerEntity(args.username);
+            if (!target) return { ok: false, message: `Cannot currently see ${args.username}.` };
+            if (isProtectedPlayer(target.username)) return { ok: false, message: `${target.username} is protected.` };
+            return attackEntity(target, 'AI');
+        }
+
+        case 'eat_golden_apple': {
+            if (bot.health > CONFIG.goldenAppleHealth) {
+                return { ok: false, message: `Health is ${bot.health}/20; the configured golden-apple threshold is ${CONFIG.goldenAppleHealth}/20.` };
+            }
+            const slot = findItemSlot(['golden_apple']);
+            if (!slot) return { ok: false, message: 'No golden apple is present in the hotbar.' };
+            const ok = await consumeHotbarItem(slot, 'AI requested golden apple');
+            return { ok, message: ok ? 'Golden apple consumption finished.' : 'Could not consume the golden apple.' };
+        }
+
+        case 'use_held_item': {
+            if (!bot.heldItem) return { ok: false, message: 'The selected hotbar slot is empty.' };
+            try {
+                bot.activateItem();
+                await SLEEP(1200);
+                bot.deactivateItem();
+                return { ok: true, item: bot.heldItem?.name || 'used item' };
+            } catch (error) {
+                return { ok: false, message: error.message };
+            }
+        }
+
+        case 'throw_ender_pearl':
+            return throwEnderPearl(args.username || null, 'AI');
+
+        case 'follow_owner':
+            followOwner = true;
+            return { ok: true, message: `Following ${CONFIG.owner} whenever they are visible.` };
+
+        case 'stop_following_owner':
+            followOwner = false;
+            if (!findNearestEnemy(CONFIG.chaseRange + 8)) stopAutonomousMovement();
+            return { ok: true, message: 'Owner following disabled.' };
+
+        case 'send_owner_message':
+            return sendOwnerMessage(args.message);
+
+        default:
+            return { ok: false, message: `Unknown tool: ${name}` };
+    }
+}
+
+
+async function runAiRequest(reason, ownerMessage = null) {
+    if (!AI_ENABLED || !spawned || !bot.entity || emergencyStopped) return;
+    if (aiBusy) {
+        // Never drop an owner message just because the AI is mid-request: queue the latest one.
+        if (reason === 'owner_chat' && ownerMessage) pendingOwnerMessage = ownerMessage;
+        return;
+    }
+
+    const now = Date.now();
+    if (now - lastAiRequestAt < CONFIG.aiInterval && reason !== 'owner_chat') return;
+
+    aiBusy = true;
+    lastAiRequestAt = now;
+
+    try {
+        const state = getGameState();
+        const task = ownerMessage
+            ? `The owner sent this message: ${ownerMessage}\nCurrent live game state: ${JSON.stringify(state)}\nRespond to the owner and use tools for any requested in-game actions.`
+            : `Autonomous tactical assessment. Review this live game state and use a tool only if a useful action is needed. Avoid unnecessary chat. State: ${JSON.stringify(state)}`;
+
+        const messages = [
+            { role: 'system', content: buildSystemPrompt() },
+            ...conversationHistory.slice(-8),
+            { role: 'user', content: task }
+        ];
+
+        const fromOwner = Boolean(ownerMessage);
+        const toolList = fromOwner
+            ? AI_TOOLS
+            : AI_TOOLS.filter(tool => AUTONOMOUS_TOOL_NAMES.has(tool.function.name));
+
+        let assistantMessage = await callCloudflareAI(messages, true, toolList);
+        let sentOwnerMessage = false;
+
+        // Execute no more than two tool-call rounds per AI response.
+        for (let round = 0; round < 2; round++) {
+            const toolCalls = Array.isArray(assistantMessage.tool_calls) ? assistantMessage.tool_calls : [];
+            if (!toolCalls.length) break;
+
+            messages.push({
+                role: 'assistant',
+                content: assistantMessage.content || null,
+                tool_calls: toolCalls
+            });
+
+            for (const toolCall of toolCalls.slice(0, 4)) {
+                const toolName = toolCall?.function?.name;
+                let args = {};
+                try {
+                    args = JSON.parse(toolCall?.function?.arguments || '{}');
+                } catch {
+                    args = {};
+                }
+
+                const result = await executeAiTool(toolName, args, fromOwner);
+                if (toolName === 'send_owner_message' && result?.ok) sentOwnerMessage = true;
+                messages.push({
+                    role: 'tool',
+                    tool_call_id: toolCall.id,
+                    content: JSON.stringify(result).slice(0, 1200)
+                });
+            }
+
+            assistantMessage = await callCloudflareAI(messages, round === 0, toolList);
+        }
+
+        const finalText = typeof assistantMessage.content === 'string'
+            ? assistantMessage.content.trim()
+            : '';
+
+        if (ownerMessage) {
+            conversationHistory.push({ role: 'user', content: ownerMessage.slice(0, 500) });
+            if (finalText) conversationHistory.push({ role: 'assistant', content: finalText.slice(0, 700) });
+            while (conversationHistory.length > 10) conversationHistory.shift();
+
+            if (finalText && !sentOwnerMessage) sendOwnerMessage(finalText);
+            else if (!finalText && !sentOwnerMessage) sendOwnerMessage('Done. I checked your request and updated my actions where possible.');
+        } else if (finalText && finalText.length > 0) {
+            log(`[AI] ${finalText.replace(/[*_`#]/g, '').replace(/\s+/g, ' ').slice(0, 160)}`);
+        }
+    } catch (error) {
+        const message = error.name === 'AbortError' ? 'Request timed out.' : error.message;
+        log(`[AI] Request failed: ${message}`);
+    } finally {
+        aiBusy = false;
+        if (pendingOwnerMessage) {
+            const queued = pendingOwnerMessage;
+            pendingOwnerMessage = null;
+            setImmediate(() => runAiRequest('owner_chat', queued));
+        }
+    }
+}
+
+// ============================================
+// OWNER CHAT
+// ============================================
+
+function sendOwnerMessage(message) {
+    if (!spawned || !bot.player) {
+        return { ok: false, message: 'Bot is disconnected.' };
+    }
+
+    // Minecraft 1.8.9 has a 100-character chat limit.
+    // Leave room for the "/pc " command prefix.
+    const MAX_CHAT_LENGTH = Math.min(90, 100 - CONFIG.partyChatPrefix.length);
+
+    const clean = String(message || '')
+        .replace(/[\r\n]+/g, ' ')
+        .replace(/[*_`#~]/g, '')
+        .replace(/[^\x20-\x7E]/g, ' ')   // 1.8.9 chat: plain ASCII only (no emoji)
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, MAX_CHAT_LENGTH);
+
+    if (!clean) {
+        return { ok: false, message: 'Message is empty.' };
+    }
+
+    try {
+        const command = `${CONFIG.partyChatPrefix}${clean}`;
+
+        if (command.length > 100) {
+            return {
+                ok: false,
+                message: 'Message exceeds Minecraft 1.8.9 chat limit.'
+            };
+        }
+
+        bot.chat(command);
+        log(`[BOT -> OWNER] ${clean}`);
+
+        return {
+            ok: true,
+            message: 'Sent through party chat.'
+        };
+
+    } catch (error) {
+        return { ok: false, message: error.message };
+    }
+}
+
+function handleOwnerMessage(message) {
+    const content = String(message || '').trim();
+    if (!content || content.length > 500) return;
+
+    const key = content.toLowerCase();
+    if (key === lastOwnerMessageKey && Date.now() - lastOwnerMessageAt < 1800) return;
+    lastOwnerMessageKey = key;
+    lastOwnerMessageAt = Date.now();
+
+    log(`[OWNER] ${content}`);
+
+    const lower = content.toLowerCase();
+    if (['stop', 'pause', 'emergency stop', 'halt'].includes(lower)) {
+        activateEmergencyStop('Owner requested stop in chat');
+        return;
+    }
+    if (['resume', 'continue', 'unpause'].includes(lower)) {
+        deactivateEmergencyStop('Owner requested resume in chat');
+        return;
+    }
+    if (/\b(?:truce|peace)\b|(?:do not|don't|dont|stop)\s+(?:attack|fight|kill)(?:ing)?\s+me/i.test(content)) {
+        setOwnerHostile(false, 'Owner requested truce in chat');
+        sendOwnerMessage('Truce. I will not attack you.');
+        return;
+    }
+    if (/\b(?:fight|attack|kill)\s+me\b|\bhostile\b/i.test(content)) {
+        setOwnerHostile(true, 'Owner requested a fight in chat');
+        sendOwnerMessage('Fight on.');
+        return;
+    }
+    if (/\bender\s*pearl\b|^pearl$/i.test(content)) {
+        throwEnderPearl(null, 'OWNER').then(result =>
+            sendOwnerMessage(result.ok ? 'Threw my ender pearl.' : result.message)
+        );
+        return;
+    }
+    if (lower === 'follow me' || lower === 'follow') {
+        followOwner = true;
+        sendOwnerMessage(`Following you, ${CONFIG.owner}.`);
+        return;
+    }
+    if (lower === 'stop following' || lower === 'stay') {
+        followOwner = false;
+        stopAutonomousMovement();
+        sendOwnerMessage('Stopped following.');
+        return;
+    }
+    if (/^(?:status|report|inventory|hotbar)$/i.test(content)) {
+        const state = getGameState();
+        const ownerDistance = state.owner?.distance;
+        const hotbar = (state.hotbar || []).map(slot =>
+            `${slot.slot}:${slot.item ? `${slot.item}x${slot.count}` : 'empty'}`
+        ).join(' | ');
+        sendOwnerMessage(`HP ${state.bot?.health ?? '?'}; food ${state.bot?.food ?? '?'}; owner distance ${ownerDistance ?? 'unknown'}; hotbar ${hotbar}`);
+        return;
+    }
+
+    if (AI_ENABLED) {
+        runAiRequest('owner_chat', content);
+    } else {
+        sendOwnerMessage('AI is not configured yet. Check CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN in .env.');
+    }
+}
+
+
+function extractOwnerMessageFromServerText(message) {
+    if (!message || !CONFIG.owner) return null;
+
+    const escaped = CONFIG.owner.replace(
+        /[.*+?^${}()|[\]\\]/g,
+        '\\$&'
+    );
+
+    // Anchored at the start of the line so other players cannot spoof the owner by typing
+    // "omarrefat7815: stop" inside their own chat message.
+    const separators = '[:：>»→➜▸▶]';
+    const tags = '(?:\\[[^\\]]*\\]\\s*)*';
+
+    const ownerPattern = new RegExp(
+        `^\\s*${tags}${escaped}\\s*${separators}\\s*(.+)$`,
+        'i'
+    );
+
+    const partyPattern = new RegExp(
+        `^\\s*Party\\s*[▸▶>»➜→:-]\\s*${tags}${escaped}\\s*${separators}\\s*(.+)$`,
+        'i'
+    );
+
+    const text = String(message).replace(/§[0-9a-fk-or]/gi, '');
+
+    const match = text.match(partyPattern) || text.match(ownerPattern);
+
+    return match && match[1]
+        ? match[1].trim()
+        : null;
+}
+
+
+// ============================================
+// CONSOLE COMMANDS
+// ============================================
+
+function printHelp() {
+    console.log(`
+========== MINEBERRY BOT COMMANDS ==========
+
+/say <message>       Send a normal Minecraft chat message
+/status              Show live bot, owner, health and hotbar state
+/control             Enable keyboard control mode
+/ai <message>        Send a test request to the AI
+/follow              Follow the configured owner
+/stay                Stop following the owner
+/stop                Activate the emergency stop
+/resume              Resume autonomous actions
+/truce               Protect the owner (bot will not attack the owner)
+/fightme             Owner is a normal target again
+/help                Show this help
+/quit                Disconnect and exit
+
+========== KEYBOARD CONTROLS (CONTROL MODE) ==========
+W A S D              Move
+SPACE                Jump
+ARROWS               Look around
+1 - 9                Select hotbar slots 1 - 9
+F                    Attack nearest unprotected player/mob
+G                    Use held item
+ESC                  Exit keyboard control mode
+F8                   Emergency stop / resume (global)
+
+AI uses Cloudflare Workers AI function calling. Fast combat and food
+checks are local; AI calls are deliberately less frequent to conserve
+Cloudflare's free daily Neurons allocation.
+=====================================================
+`);
+}
+
+function sendCommand(command) {
+    let value = String(command || '').trim();
+    if (!value) return;
+    const lower = value.toLowerCase();
+    const normalized = lower.startsWith('/') ? lower.slice(1) : lower;
+
+    if (normalized.startsWith('say ')) {
+        const message = value.replace(/^\/?say\s+/i, '').trim();
+        if (!message) return log('[CONSOLE] Usage: /say <message>');
+        if (!spawned || !bot.player) return log('[CONSOLE] Bot is disconnected.');
+        bot.chat(message);
+        log(`[CONSOLE] Sent: ${message}`);
+        return;
+    }
+
+    if (normalized === 'status') return printStatus();
+    if (normalized === 'control') return enableControlMode();
+    if (normalized === 'help') return printHelp();
+    if (normalized === 'stop' || normalized === 'pause') return activateEmergencyStop('Console command');
+    if (normalized === 'resume') return deactivateEmergencyStop('Console command');
+    if (normalized === 'follow') {
+        followOwner = true;
+        log(`[BOT] Following ${CONFIG.owner} when visible.`);
+        return;
+    }
+    if (normalized === 'stay' || normalized === 'unfollow') {
+        followOwner = false;
+        stopAutonomousMovement();
+        log('[BOT] Owner following disabled.');
+        return;
+    }
+    if (normalized.startsWith('ai ')) {
+        const request = value.replace(/^\/?ai\s+/i, '').trim();
+        if (!AI_ENABLED) return log('[AI] Configure Cloudflare credentials in .env first.');
+        runAiRequest('owner_chat', request);
+        return;
+    }
+    if (normalized === 'truce') return setOwnerHostile(false, 'Console command');
+    if (normalized === 'fightme') return setOwnerHostile(true, 'Console command');
+    if (normalized === 'quit' || normalized === 'exit') return shutdown();
+
+    log('[CONSOLE] Unknown command. Type /help.');
+}
+
+// ============================================
+// CONSOLE INPUT
+// ============================================
+
+readline.emitKeypressEvents(process.stdin);
+if (process.stdin.isTTY) process.stdin.setRawMode(true);
+process.stdin.resume();
+
+function prompt() {
+    if (!controlMode) process.stdout.write('\n> ');
+}
+
+process.stdin.on('keypress', (str, key) => {
+    if (key && key.ctrl && key.name === 'c') {
+        shutdown();
+        return;
+    }
+    if (controlMode) return;
+
+    if (key && key.name === 'return') {
+        const command = inputBuffer;
+        inputBuffer = '';
+        console.log();
+        sendCommand(command);
+        prompt();
+        return;
+    }
+
+    if (key && key.name === 'backspace') {
+        if (inputBuffer.length > 0) {
+            inputBuffer = inputBuffer.slice(0, -1);
+            process.stdout.write('\b \b');
+        }
+        return;
+    }
+
+    if (str && key && !key.ctrl && !key.meta && !key.alt) {
+        inputBuffer += str;
+        process.stdout.write(str);
+    }
+});
+
+// ============================================
+// EMERGENCY STOP
+// ============================================
+
+function activateEmergencyStop(reason = 'Emergency stop activated') {
+    if (emergencyStopped) return;
+    emergencyStopped = true;
+    followOwner = false;
+    releaseAllControls();
+    log(`[SAFETY] EMERGENCY STOP ACTIVE: ${reason}. Press F8 or type /resume to resume.`);
+}
+
+function deactivateEmergencyStop(reason = 'Emergency stop released') {
+    if (!emergencyStopped) return;
+    emergencyStopped = false;
+    log(`[SAFETY] Autonomous actions resumed: ${reason}.`);
+}
+
+// ============================================
+// ASCII KEYBOARD CONTROL PANEL
+// ============================================
+
+function enableControlMode() {
+    if (controlMode) return;
+    if (!spawned || !bot.entity) {
+        log('[CONTROL] Bot is not connected.');
+        return;
+    }
+    if (emergencyStopped) {
+        log('[CONTROL] Emergency stop is active. Press F8 or type /resume first.');
+        return;
+    }
+
+    controlMode = true;
+    pressedKeys.clear();
+    log(`
+============================================
+             MINEBERRY ASCII CONTROL
+============================================
+                 +-------+
+                 |   W   |
+         +-------+-------+-------+
+         |   A   |   S   |   D   |
+         +-------+-------+-------+
+
+    F: LEFT CLICK / ATTACK       G: USE ITEM
+    SPACE: JUMP                  ARROWS: LOOK
+    1 - 9: SELECT HOTBAR SLOT
+    ESC: EXIT CONTROL MODE       F8: EMERGENCY STOP
+============================================
+[CONTROL] Simultaneous key tracking enabled.`);
+}
+
+function disableControlMode() {
+    if (!controlMode) return;
+    controlMode = false;
+    releaseAllControls();
+    log('[CONTROL] Keyboard controls disabled.');
+    prompt();
+}
+
+const movementMap = {
+    [UiohookKey.W]: 'forward',
+    [UiohookKey.S]: 'back',
+    [UiohookKey.A]: 'left',
+    [UiohookKey.D]: 'right',
+    [UiohookKey.Space]: 'jump'
+};
+
+function pressMovement(keycode) {
+    const control = movementMap[keycode];
+    if (!control || !spawned || emergencyStopped) return;
+    if (activeControls.has(control)) return;
+    setControl(control, true);
+}
+
+function releaseMovement(keycode) {
+    const control = movementMap[keycode];
+    if (!control || !activeControls.has(control)) return;
+    setControl(control, false);
+}
+
+function rotateCamera(direction) {
+    if (!spawned || !bot.entity || emergencyStopped) return;
+    let yaw = bot.entity.yaw;
+    let pitch = bot.entity.pitch;
+
+    if (direction === 'left') yaw += CONFIG.lookSensitivity;
+    if (direction === 'right') yaw -= CONFIG.lookSensitivity;
+    if (direction === 'up') pitch -= CONFIG.lookSensitivity;
+    if (direction === 'down') pitch += CONFIG.lookSensitivity;
+
+    pitch = Math.max(-1.5, Math.min(1.5, pitch));
+    Promise.resolve(bot.look(yaw, pitch, true)).catch(() => {});
+}
+
+uIOhook.on('keydown', event => {
+    const keycode = event.keycode;
+
+    // F8 works even when keyboard control mode is off.
+    if (keycode === KEY_F8) {
+        if (!hookKeysDown.has(keycode)) {
+            hookKeysDown.add(keycode);
+            if (emergencyStopped) deactivateEmergencyStop('F8 pressed');
+            else activateEmergencyStop('F8 pressed');
+        }
+        return;
+    }
+
+    if (!controlMode || emergencyStopped) return;
+    if (keycode === UiohookKey.Escape) {
+        disableControlMode();
+        return;
+    }
+    if (pressedKeys.has(keycode)) return;
+    pressedKeys.add(keycode);
+
+    const hotbarSlot = HOTBAR_KEY_SLOTS.get(keycode);
+    if (hotbarSlot) {
+        setHotbarSlot(hotbarSlot, 'CONTROL');
+        return;
+    }
+
+    if (movementMap[keycode]) {
+        pressMovement(keycode);
+        return;
+    }
+    if (keycode === UiohookKey.F) {
+        leftClick();
+        return;
+    }
+    if (keycode === UiohookKey.G) {
+        rightClick();
+        return;
+    }
+    if (keycode === UiohookKey.Left) rotateCamera('left');
+    if (keycode === UiohookKey.Right) rotateCamera('right');
+    if (keycode === UiohookKey.Up) rotateCamera('up');
+    if (keycode === UiohookKey.Down) rotateCamera('down');
+});
+
+uIOhook.on('keyup', event => {
+    const keycode = event.keycode;
+    hookKeysDown.delete(keycode);
+    if (!controlMode) return;
+
+    pressedKeys.delete(keycode);
+    if (movementMap[keycode]) {
+        releaseMovement(keycode);
+        return;
+    }
+    if (keycode === UiohookKey.G && spawned) {
+        try { bot.deactivateItem(); } catch {}
+    }
+});
+
+try {
+    uIOhook.start();
+    hookStarted = true;
+    console.log('[CONTROL] Global keyboard hook started (F8 emergency stop is active).');
+} catch (error) {
+    console.log(`[CONTROL] Could not start global keyboard hook: ${error.message}`);
+    console.log('[CONTROL] Console commands remain available; keyboard controls/F8 may not work.');
+}
+
+// ============================================
+// PARTY AUTOMATION
+// ============================================
+
+function startPartyAutomation() {
+    if (partyInterval) return;
+    log('[BOT] Party automation started.');
+
+    partyInterval = setInterval(() => {
+        if (!spawned || !bot.player) return;
+        // Only accept when the owner's invite was actually seen (or PARTY_ACCEPT_ANY=true).
+        if (!partyJoined && (pendingPartyInvite || CONFIG.partyAcceptAny)) acceptPartyInvite();
+    }, CONFIG.partyInterval);
+}
+
+// ============================================
+// MATCH / KILL TRACKING, PEARLS, PARTY
+// ============================================
+
+function acceptPartyInvite() {
+    if (!spawned || !bot.player || partyJoined) return;
+    try {
+        bot.chat('/party accept');
+        log('[BOT] Sent /party accept');
+    } catch (error) {
+        log(`[BOT] Party command failed: ${error.message}`);
+    }
+}
+
+// Lines that only clutter the console (separators, the server's "name ❤❤❤" health ticker).
+function isNoiseLine(plain) {
+    if (!plain) return true;
+    if (/^[\s▬\-=_|]+$/.test(plain)) return true;
+    if (/^[A-Za-z0-9_]{3,16}\s+[❤♥]+\s*$/.test(plain)) return true;
+    return false;
+}
+
+function endMatch() {
+    if (!matchActive && !duelOpponent) return;
+    matchActive = false;
+    duelOpponent = null;
+    opponentHearts.clear();
+    grudges.clear(); // grudges from a finished match must not leak into the lobby
+    log('[MATCH] Match ended.');
+}
+
+function registerKilledBy(killer) {
+    if (!killer || killer.toLowerCase() === username.toLowerCase()) return;
+    if (isProtectedPlayer(killer)) return;
+
+    const isOwner = Boolean(CONFIG.owner) && killer.toLowerCase() === CONFIG.owner.toLowerCase();
+    // In match mode the revenge hunt only carries across matches for the owner;
+    // for anyone else the normal in-match fighting already handles the rematch.
+    if (CONFIG.combatMode === 'match' && !isOwner) return;
+    if (revengeTarget && revengeTarget.name.toLowerCase() === killer.toLowerCase()) return;
+
+    revengeTarget = { name: killer, until: Date.now() + CONFIG.revengeDurationMs };
+    log(`[BOT] Killed by ${killer}. Hunting them for revenge.`);
+}
+
+function trackMatchAndKills(plain) {
+    const hearts = plain.match(/^([A-Za-z0-9_]{3,16})\s+([❤♥]+)\s*$/);
+    if (hearts) {
+        opponentHearts.set(hearts[1].toLowerCase(), hearts[2].length);
+        return;
+    }
+
+    const opponent = plain.match(/^Opponent:\s*([A-Za-z0-9_]{3,16})/i);
+    if (opponent) {
+        duelOpponent = opponent[1];
+        if (!matchActive) log(`[MATCH] Match started against ${duelOpponent}.`);
+        matchActive = true;
+        return;
+    }
+    if (/Defeat your opponent/i.test(plain)) {
+        if (!matchActive) log('[MATCH] Match started.');
+        matchActive = true;
+        return;
+    }
+    if (/Winner\s*-|Match lasted|Returning back|Server will be restarted/i.test(plain)) {
+        endMatch();
+        return;
+    }
+
+    const killed = plain.match(/([A-Za-z0-9_]{3,16})\s+was\s+(?:killed|slain|shot)\b.*?\bby\s+([A-Za-z0-9_]{3,16})/i);
+    if (killed) {
+        const victim = killed[1].toLowerCase();
+        const killer = killed[2];
+        if (victim === username.toLowerCase()) {
+            // Servers like Duels do not always send a real death packet, so rely on the chat line too.
+            releaseAllControls();
+            registerKilledBy(killer);
+        } else if (killer.toLowerCase() === username.toLowerCase()) {
+            grudges.delete(victim);
+            if (revengeTarget && revengeTarget.name.toLowerCase() === victim) {
+                log(`[AUTO] Revenge complete: ${killed[1]} is down.`);
+                revengeTarget = null;
+            }
+        }
+    }
+}
+
+async function throwEnderPearl(targetName = null, source = 'BOT') {
+    if (!spawned || !bot.entity || emergencyStopped) return { ok: false, message: 'Bot is not ready.' };
+    if (consumingItem) return { ok: false, message: 'Busy using another item.' };
+    if (Date.now() - lastPearlAt < 3000) return { ok: false, message: 'Ender pearl is on cooldown.' };
+
+    const slot = findItemSlot(['ender_pearl']);
+    if (!slot) return { ok: false, message: 'No ender pearl in the hotbar.' };
+
+    let target = targetName ? findPlayerEntity(targetName) : null;
+    if (!target) {
+        const choice = pickCombatTarget();
+        target = choice ? choice.entity : null;
+    }
+    if (!target) {
+        const owner = getOwnerPlayer();
+        target = owner ? owner.entity : null;
+    }
+    if (!target || !target.position) return { ok: false, message: 'No target in view to throw at.' };
+
+    lastPearlAt = Date.now();
+    consumingItem = true; // pauses the combat loop while the pearl is thrown
+    const previousSlot = (bot.quickBarSlot ?? 0) + 1;
+
+    try {
+        bot.setQuickBarSlot(slot - 1);
+        const distance = distanceBetween(bot.entity.position, target.position);
+        // Rough arc compensation: the pearl drops over distance.
+        const arc = Math.min(8, 0.0067 * distance * distance);
+        await bot.lookAt(target.position.offset(0, 1 + arc, 0), true);
+        await SLEEP(120);
+        bot.activateItem();
+        await SLEEP(150);
+        bot.deactivateItem();
+        log(`[${source}] Threw an ender pearl toward ${target.username || 'target'} (${roundNumber(distance)} blocks).`);
+        return { ok: true, message: `Threw an ender pearl toward ${target.username || 'target'}.`, distance: roundNumber(distance) };
+    } catch (error) {
+        return { ok: false, message: error.message };
+    } finally {
+        if (spawned && !emergencyStopped && bot.entity) {
+            try { bot.setQuickBarSlot(Math.max(0, Math.min(8, previousSlot - 1))); } catch {}
+        }
+        consumingItem = false;
+    }
+}
+
+// ============================================
+// CHAT EVENTS / PARTY DETECTION
+// ============================================
+
+function registerChatEvents() {
+    bot.on('chat', (sender, message) => {
+        if (!sender || sender.toLowerCase() === username.toLowerCase()) return;
+        if (sender.toLowerCase() === CONFIG.owner.toLowerCase()) {
+            handleOwnerMessage(message);
+        }
+    });
+
+    bot.on('messagestr', message => {
+        const plain = String(message).replace(/§[0-9a-fk-or]/gi, '').trim();
+        trackMatchAndKills(plain);
+
+        if (!isNoiseLine(plain)) {
+            console.log(`\n[CHAT] ${message}`);
+            if (!controlMode) process.stdout.write('> ');
+        }
+
+        const text = String(message).toLowerCase();
+
+        if (CONFIG.owner && text.includes(`${CONFIG.owner.toLowerCase()} invited you to a party`)) {
+            pendingPartyInvite = true;
+            acceptPartyInvite();
+        }
+
+        if (
+            text.includes("you've accepted party request") ||
+            text.includes('party created!') ||
+            text.includes('you are already in party')
+        ) {
+            pendingPartyInvite = false;
+            if (!partyJoined) {
+                partyJoined = true;
+                log('[BOT] Party membership detected.');
+            }
+        }
+
+        if (
+            text.includes('party disbanded') ||
+            text.includes('you left the party') ||
+            text.includes('has left the party, party would be disbanded')
+        ) {
+            partyJoined = false;
+            log('[BOT] Party ended.');
+        }
+
+        const ownerMessage = extractOwnerMessageFromServerText(message);
+        if (ownerMessage) handleOwnerMessage(ownerMessage);
+    });
+}
+
+// ============================================
+// SPAWN / REGISTRATION / START LOOPS
+// ============================================
+
+function startRuntimeLoops() {
+    if (!trackingInterval) {
+        trackingInterval = setInterval(updateTelemetry, 250);
+    }
+    if (!combatInterval) {
+        combatInterval = setInterval(() => {
+            autonomousTick().catch(error => log(`[AUTO] Combat loop error: ${error.message}`));
+        }, 150);
+    }
+    if (AI_ENABLED && !aiInterval) {
+        aiInterval = setInterval(() => {
+            if (emergencyStopped || controlMode || aiBusy || !spawned) return;
+            const inCombat = matchActive || revengeTarget || grudges.size > 0 || CONFIG.combatMode === 'always';
+            if (!inCombat) return;
+            // Avoid routine model calls when the area is empty. Combat itself stays local and fast.
+            if (findNearestEnemy(24)) runAiRequest('combat_scan');
+        }, CONFIG.aiInterval);
+    }
+}
+
+
+function registerSpawnEvents() {
+    bot.once('spawn', () => {
+        spawned = true;
+        joinedThisAttempt = true;
+        transferCount = 0;
+        reconnectAttempts = 0;
+        followOwner = CONFIG.autoFollowOwner;
+        log('[BOT] Successfully joined the server!');
+
+        startRuntimeLoops();
+
+        if (registered) return;
+        registered = true;
+
+        setTimeout(() => {
+            if (!spawned) return;
+
+            if (CONFIG.password) {
+                log('[BOT] Attempting to log into existing account...');
+
+                try {
+                    bot.chat(`/login ${CONFIG.password}`);
+                } catch (error) {
+                    log(`[BOT] Login command failed: ${error.message}`);
+                }
+            }
+
+            // Give MineBerry time to authenticate the account.
+            setTimeout(() => {
+                if (!spawned) return;
+
+                startPartyAutomation();
+            }, 5000);
+
+        }, 3000);
+    });
+}
+
+// ============================================
+// SERVER EVENTS
+// ============================================
+
+function registerServerEvents() {
+    bot.on('kicked', reason => {
+        lastKickReason = typeof reason === 'string' ? reason : JSON.stringify(reason);
+        log('[BOT] Kicked by server:');
+        console.log(typeof reason === 'string' ? reason : JSON.stringify(reason, null, 2));
+        if (/\bban(?:ned)?\b/i.test(lastKickReason)) {
+            reconnectEnabled = false;
+            reconnectOffReason = 'the server reported a ban';
+            log('[WARNING] The server reports a ban. Auto-reconnect is disabled so the bot does not keep hitting it.');
+        }
+    });
+
+    bot.on('error', error => {
+        if (isUnsupportedVersionError(error)) {
+            explainUnsupportedVersion();
+            return;
+        }
+        if (isProtocolReadError(error)) {
+            explainProtocolMismatch(error);
+            return;
+        }
+        if (transferTarget) return; // the old connection closing after a transfer is expected
+        if (error && /ECONNRESET|ECONNREFUSED/.test(error.code || '')) {
+            lastKickReason = `${error.code}: the server may still be starting`; // retry more patiently
+        }
+        log(`[BOT] Error: ${error.message}`);
+    });
+
+    bot.on('entityHurt', entity => {
+        if (!spawned || !bot.entity || entity !== bot.entity) return;
+        const attacker = getNearbyPlayers(6).find(entry => !isProtectedPlayer(entry.username));
+        if (!attacker) return;
+
+        const key = attacker.username.toLowerCase();
+        lastDamager = { name: attacker.username, at: Date.now() };
+        if (!grudges.has(key)) log(`[AUTO] ${attacker.username} hit me - marking as a target.`);
+        grudges.set(key, Date.now() + CONFIG.grudgeDurationMs);
+    });
+
+    bot.on('death', () => {
+        releaseAllControls();
+        log('[BOT] Died. Autonomous movement stopped.');
+        if (lastDamager && Date.now() - lastDamager.at < 10000) registerKilledBy(lastDamager.name);
+    });
+
+    bot.on('entityDead', entity => {
+        if (!entity || entity.type !== 'player' || !entity.username) return;
+        const key = entity.username.toLowerCase();
+        grudges.delete(key);
+        if (revengeTarget && revengeTarget.name.toLowerCase() === key) {
+            log(`[AUTO] Revenge complete: ${entity.username} is down.`);
+            revengeTarget = null;
+        }
+    });
+
+    bot.on('end', () => {
+        spawned = false;
+        partyJoined = false;
+        followOwner = false;
+        revengeTarget = null;
+        lastDamager = null;
+        grudges.clear();
+        matchActive = false;
+        duelOpponent = null;
+        pendingPartyInvite = false;
+        pendingOwnerMessage = null;
+        opponentHearts.clear();
+        releaseAllControls();
+
+        if (partyInterval) clearInterval(partyInterval);
+        if (trackingInterval) clearInterval(trackingInterval);
+        if (combatInterval) clearInterval(combatInterval);
+        if (aiInterval) clearInterval(aiInterval);
+
+        partyInterval = null;
+        trackingInterval = null;
+        combatInterval = null;
+        aiInterval = null;
+
+        if (transferTarget) {
+            registered = false;
+            setTimeout(() => {
+                if (!shuttingDown) createBotInstance();
+            }, 300);
+            return;
+        }
+        log('[BOT] Disconnected from the server.');
+        if (!joinedThisAttempt && !protocolHelpShown && !versionHelpShown) {
+            log(`[BOT] The connection closed before the bot joined. Handshake trail: ${recentPackets.length ? recentPackets.join(' > ') : '(nothing at all - the host/proxy or the server cut the connection right away)'}`);
+        }
+        registered = false;
+        scheduleReconnect();
+    });
+}
+
+// ============================================
+// SHUTDOWN
+// ============================================
+
+function shutdown() {
+    console.log('\n[CONSOLE] Shutting down...');
+    shuttingDown = true;
+    if (reconnectTimer) clearTimeout(reconnectTimer);
+    emergencyStopped = true;
+    followOwner = false;
+    if (controlMode) controlMode = false;
+    releaseAllControls();
+
+    for (const timer of [partyInterval, trackingInterval, combatInterval, aiInterval]) {
+        if (timer) clearInterval(timer);
+    }
+
+    if (hookStarted) {
+        try { uIOhook.stop(); } catch {}
+        hookStarted = false;
+    }
+
+    try { if (bot) bot.quit(); } catch {}
+    if (process.stdin.isTTY) {
+        try { process.stdin.setRawMode(false); } catch {}
+    }
+    process.exit(0);
+}
+
+// A malformed packet from a wrong-protocol server or a sleeping host should not kill the app.
+process.on('unhandledRejection', reason => {
+    log(`[BOT] Unhandled rejection: ${reason && reason.message ? reason.message : reason}`);
+});
+process.on('uncaughtException', error => {
+    if (isUnsupportedVersionError(error)) {
+        explainUnsupportedVersion();
+        return;
+    }
+    if (isProtocolReadError(error)) {
+        explainProtocolMismatch(error);
+        return;
+    }
+    log(`[BOT] Uncaught error: ${error && error.message ? error.message : error}`);
+});
+
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);
+
+// ============================================
+// INITIALIZE
+// ============================================
+
+printHelp();
+prompt();
+checkServerVersion().finally(() => {
+    if (!shuttingDown) createBotInstance();
+});
