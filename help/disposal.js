@@ -24,6 +24,16 @@ function validateDisposalRequest(itemName, count) {
     return { ok: true, itemName: name, count };
 }
 
+function findPlainStack(bot, name, count) {
+    for (let slot = 9; slot <= 44; slot++) {
+        const item = bot?.inventory?.slots?.[slot];
+        if (!item || item.name !== name || (Number(item.count) || 0) < count) continue;
+        if (item.nbt || item.components) return { ok: false, reason: 'NBT/component-bearing stacks are protected from generic disposal.' };
+        return { ok: true, item, slot };
+    }
+    return { ok: false, reason: 'No single plain stack contains the exact requested quantity.' };
+}
+
 function countItem(bot, name) {
     return (bot?.inventory?.slots || []).reduce((sum, item) =>
         sum + (item?.name === name ? Number(item.count) || 0 : 0), 0);
@@ -40,10 +50,11 @@ async function disposeInventoryItem(bot, request) {
     if (!definition || !Number.isInteger(definition.id)) {
         return { ok: false, verified: false, reason: 'The item is not present in the active item registry.' };
     }
+    const stack = findPlainStack(bot, checked.itemName, checked.count);
+    if (!stack.ok) return { ok: false, verified: false, reason: stack.reason };
     const before = countItem(bot, checked.itemName);
-    if (before < checked.count) return { ok: false, verified: false, reason: 'Not enough matching items are in inventory.' };
     try {
-        await bot.toss(definition.id, null, checked.count);
+        await bot.toss(definition.id, stack.item.metadata ?? null, checked.count);
     } catch (error) {
         return { ok: false, verified: false, reason: 'Item disposal failed: ' + error.message };
     }
