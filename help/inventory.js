@@ -143,6 +143,8 @@ function createInventorySnapshot(bot) {
             category: classification.category,
             isCommonFood: classification.isCommonFood,
             protected: classification.isProtected,
+            ...(Number.isInteger(item.type) ? { type: item.type } : {}),
+            ...(Number.isInteger(item.metadata) ? { metadata: item.metadata } : {}),
             ...(classification.category === 'potion' ? {
                 potionData: {
                     nbt: item.nbt || null,
