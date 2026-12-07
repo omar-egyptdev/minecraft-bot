@@ -53,6 +53,18 @@ test('inventory snapshot includes armor and storage but excludes crafting slots'
     assert.equal(snapshot.recommendations.sword.name, 'diamond_sword');
 });
 
+test('inventory snapshot preserves potion metadata only for potion items', () => {
+    const slots = Array(46).fill(null);
+    slots[9] = { name: 'potion', count: 1, nbt: { potion: 'minecraft:healing' } };
+    slots[10] = { name: 'diamond', count: 1, nbt: { secret: 'not copied' } };
+    const snapshot = createInventorySnapshot({ inventory: { slots } });
+    assert.deepEqual(snapshot.items[0].potionData, {
+        nbt: { potion: 'minecraft:healing' },
+        components: null
+    });
+    assert.equal(Object.hasOwn(snapshot.items[1], 'potionData'), false);
+});
+
 test('missing inventory returns a safe unavailable snapshot', () => {
     assert.deepEqual(createInventorySnapshot({}), {
         available: false,
