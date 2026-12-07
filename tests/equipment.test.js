@@ -52,6 +52,7 @@ test('equipment helper rejects missing roles, items, and unavailable APIs', asyn
     assert.equal((await equipBestItem(makeBot(), 'unknown')).ok, false);
     const bot = makeBot();
     bot.inventory.slots[10] = null;
+    bot.inventory.slots[5] = null;
     assert.equal((await equipBestItem(bot, 'head')).ok, false);
     assert.equal((await equipBestItem({}, 'head')).ok, false);
 });
