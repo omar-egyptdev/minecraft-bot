@@ -59,6 +59,37 @@ test('build preflight refuses insufficient inventory and oversized batches', () 
     assert.equal(oversized.ok, false);
 });
 
+test('blueprint placement verifies each placed block against the world state', async () => {
+    const { placeBlueprintBatch } = require('../help/build');
+    const slots = Array(46).fill(null);
+    slots[41] = { name: 'stone', type: 1, count: 2 };
+    const world = new Map();
+    const support = { name: 'bedrock', boundingBox: 'block', position: new Vector(0, 0, 0) };
+    const bot = {
+        entity: { position: new Vector(0.5, 1, 0.5) },
+        inventory: { slots },
+        registry: { blocksByName: { stone: { id: 1 } }, itemsByName: { stone: { id: 1 } } },
+        blockAt(position) {
+            if (position.x === 0 && position.y === 0 && position.z === 0) return support;
+            return world.get([position.x, position.y, position.z].join(',')) || { name: 'air', boundingBox: 'empty' };
+        },
+        async equip(item, destination) { assert.equal(destination, 'hand'); },
+        async placeBlock(reference, face) {
+            const target = reference.position.plus(face);
+            world.set([target.x, target.y, target.z].join(','), { name: 'stone', boundingBox: 'block' });
+            slots[41].count -= 1;
+        }
+    };
+    const result = await placeBlueprintBatch(bot, {
+        name: 'single block',
+        blocks: [{ x: 1, y: 0, z: 0, name: 'stone' }]
+    }, { x: 0, y: 0, z: 0 });
+    assert.equal(result.ok, true);
+    assert.equal(result.verified, true);
+    assert.equal(result.placed, 1);
+    assert.equal(slots[41].count, 1);
+});
+
 test('build preflight refuses targets outside placement reach', () => {
     const bot = makeBot();
     bot.entity.position = new Vector(0, 1, 0);
