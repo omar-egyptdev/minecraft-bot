@@ -12,7 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const { createRequire } = require('module');
 const { uIOhook, UiohookKey } = require('uiohook-napi');
-const { createHelpMode, createInventorySnapshot, recommendEquipment, assessSurvival, MemoryStore, planCrafting, inspectCraftingApproval, recommendToolForBlock, recommendToolForTask, createWorldSnapshot, planInventoryOrganization, previewBlueprint, equipBestItem, isExplicitEquipRequest, recommendHelpEquipment, assessItemUse, executeCrafting, isExplicitCraftRequest, moveCommonFoodToHotbar, isExplicitFoodOrganizationRequest, validateBuildEnvironment, placeBlueprintBatch, MAX_BUILD_PLACEMENTS, ACTIONS } = require('./help');
+const { createHelpMode, createInventorySnapshot, recommendEquipment, assessSurvival, MemoryStore, planCrafting, inspectCraftingApproval, recommendToolForBlock, recommendToolForTask, createWorldSnapshot, planInventoryOrganization, previewBlueprint, equipBestItem, isExplicitEquipRequest, recommendHelpEquipment, assessItemUse, executeCrafting, isExplicitCraftRequest, moveCommonFoodToHotbar, isExplicitFoodOrganizationRequest, sortInventorySafely, validateBuildEnvironment, placeBlueprintBatch, MAX_BUILD_PLACEMENTS, ACTIONS } = require('./help');
 
 // ============================================
 // CONFIGURATION (.env)
@@ -1346,6 +1346,28 @@ async function runApprovedTask(taskId) {
     });
 }
 
+function executeSortTask() {
+    if (currentMode !== 'help') return Promise.resolve({ ok: false, reason: 'Switch to Help Mode before sorting inventory.' });
+    if (!spawned || !bot?.entity || !bot?.inventory) return Promise.resolve({ ok: false, reason: 'Bot is not connected.' });
+    if (helpMode.queue.list({ includeTerminal: false }).length) {
+        return Promise.resolve({ ok: false, reason: 'Another Help Mode task is pending; finish or cancel it first.' });
+    }
+    const authorization = helpMode.authorize(ACTIONS.ORGANIZE_INVENTORY, { ownerRequested: true });
+    if (!authorization.allowed) return Promise.resolve({ ok: false, reason: authorization.reason });
+    const planned = helpMode.planTask({
+        action: ACTIONS.ORGANIZE_INVENTORY,
+        description: 'Sort ordinary stacks in the main inventory without moving protected items',
+        payload: {}
+    }, { ownerRequested: true });
+    if (!planned.ok) return Promise.resolve(planned);
+    return helpMode.executeNextTask({
+        [ACTIONS.ORGANIZE_INVENTORY]: async () => {
+            const result = await sortInventorySafely(bot);
+            return { ...result, verified: result.verified === true };
+        }
+    });
+}
+
 function executeEquipTask(role) {
     if (currentMode !== 'help') return { ok: false, reason: 'Switch to Help Mode before equipping gear.' };
     if (!spawned || !bot || !bot.entity) return { ok: false, reason: 'Bot is not connected.' };
@@ -1603,6 +1625,14 @@ const AI_TOOLS = [
         function: {
             name: 'plan_inventory_organization',
             description: 'Analyze the current inventory and suggest safe organization improvements without moving or dropping items.',
+            parameters: { type: 'object', properties: {}, additionalProperties: false }
+        }
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'sort_inventory',
+            description: 'Sort ordinary stacks in the main inventory by category and name only when the owner explicitly requests it. Protected items, armor, and hotbar slots remain untouched; requires an empty swap buffer and never drops items.',
             parameters: { type: 'object', properties: {}, additionalProperties: false }
         }
     },
@@ -2069,6 +2099,13 @@ async function executeAiTool(name, args = {}, fromOwner = true, ownerMessage = n
                 return { ok: false, reason: 'An explicit owner request to move ordinary food to the hotbar is required.' };
             }
             return executeFoodOrganizationTask();
+
+        case 'sort_inventory':
+            if (!fromOwner || !/\\b(?:sort|organize|organise)\\b/i.test(String(ownerMessage || '')) ||
+                /\\b(?:don't|do not|dont|never)\\s+(?:sort|organize|organise)\\b/i.test(String(ownerMessage || ''))) {
+                return { ok: false, reason: 'An explicit owner request to sort the inventory is required.' };
+            }
+            return executeSortTask();
 
         case 'preview_blueprint':
             return previewBlueprint(args.blueprint, createInventorySnapshot(bot), bot.registry || {});
@@ -2573,6 +2610,10 @@ function sendCommand(command) {
         return executeFoodOrganizationTask().then(result => log(result.ok ? '[INVENTORY] ' + JSON.stringify(result.result || result) : '[INVENTORY] ' + result.reason));
     }
     if (normalized === 'organize') return printOrganizationPlan();
+    if (normalized === 'sort') {
+        if (currentMode !== 'help') return log('[INVENTORY] Switch to Help Mode before sorting inventory.');
+        return executeSortTask().then(result => log(result.ok ? '[INVENTORY] ' + JSON.stringify(result.result || result) : '[INVENTORY] ' + result.reason));
+    }
     if (normalized.startsWith('item ')) return printItemAdvice(value.replace(/^\/?item\s+/i, '').trim());
     if (normalized === 'tasks') return printTasks();
     if (normalized.startsWith('approve ')) return approveTaskFromCommand(value);
