@@ -12,7 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const { createRequire } = require('module');
 const { uIOhook, UiohookKey } = require('uiohook-napi');
-const { createHelpMode, createInventorySnapshot, recommendEquipment, assessSurvival, MemoryStore, planCrafting, inspectCraftingApproval, recommendToolForBlock, recommendToolForTask, createWorldSnapshot, planInventoryOrganization, previewBlueprint, equipBestItem, isExplicitEquipRequest, recommendHelpEquipment, assessItemUse, executeCrafting, isExplicitCraftRequest, moveCommonFoodToHotbar, isExplicitFoodOrganizationRequest, sortInventorySafely, validateBuildEnvironment, placeBlueprintBatch, MAX_BUILD_PLACEMENTS, ACTIONS } = require('./help');
+const { createHelpMode, createInventorySnapshot, recommendEquipment, assessSurvival, MemoryStore, planCrafting, inspectCraftingApproval, recommendToolForBlock, recommendToolForTask, createWorldSnapshot, planInventoryOrganization, previewBlueprint, equipBestItem, isExplicitEquipRequest, recommendHelpEquipment, assessItemUse, executeCrafting, isExplicitCraftRequest, moveCommonFoodToHotbar, isExplicitFoodOrganizationRequest, sortInventorySafely, validateBuildEnvironment, placeBlueprintBatch, MAX_BUILD_PLACEMENTS, validateTransferRequest, executeChestTransfer, ACTIONS } = require('./help');
 
 // ============================================
 // CONFIGURATION (.env)
@@ -1304,6 +1304,20 @@ function executeFoodOrganizationTask() {
     });
 }
 
+function requestChestTransferTask(direction, itemName, count) {
+    if (currentMode !== 'help') return { ok: false, reason: 'Switch to Help Mode before transferring chest items.' };
+    if (!spawned || !bot?.entity || !bot?.inventory) return { ok: false, reason: 'Bot is not connected.' };
+    if (helpMode.queue.list({ includeTerminal: false }).length) return { ok: false, reason: 'Another Help Mode task is pending; finish or cancel it first.' };
+    const request = validateTransferRequest(direction, itemName, count);
+    if (!request.ok) return request;
+    if (typeof bot.openContainer !== 'function') return { ok: false, reason: 'Container APIs are unavailable.' };
+    return helpMode.planTask({
+        action: ACTIONS.TRANSFER_ITEMS,
+        description: direction + ' ' + count + ' ' + itemName + ' at the nearest chest/barrel',
+        payload: request
+    }, { ownerRequested: true });
+}
+
 function requestBlueprintBuildTask(blueprint) {
     if (currentMode !== 'help') return { ok: false, reason: 'Switch to Help Mode before requesting a build.' };
     if (!spawned || !bot?.entity || !bot?.inventory) return { ok: false, reason: 'Bot is not connected.' };
@@ -1330,7 +1344,7 @@ async function runApprovedTask(taskId) {
     if (!spawned || !bot?.entity) return { ok: false, reason: 'Bot is not connected.' };
     const task = helpMode.queue.get(taskId);
     if (!task || task.state !== 'queued') return { ok: false, reason: 'Task must be approved and queued before it can run.' };
-    if (![ACTIONS.BUILD, ACTIONS.USE_RARE_ITEM].includes(task.type)) {
+    if (![ACTIONS.BUILD, ACTIONS.USE_RARE_ITEM, ACTIONS.TRANSFER_ITEMS].includes(task.type)) {
         return { ok: false, reason: 'No safe executor is registered for this approved task type yet.' };
     }
     return helpMode.executeNextTask({
@@ -1341,6 +1355,10 @@ async function runApprovedTask(taskId) {
         [ACTIONS.USE_RARE_ITEM]: async payload => {
             if (payload.kind !== 'craft') return { ok: false, verified: false, reason: 'Unsupported rare-item task.' };
             const result = await executeCrafting(bot, payload.itemName, payload.count, { allowProtectedIngredients: true });
+            return { ...result, verified: result.verified === true };
+        },
+        [ACTIONS.TRANSFER_ITEMS]: async payload => {
+            const result = await executeChestTransfer(bot, payload);
             return { ...result, verified: result.verified === true };
         }
     });
@@ -1626,6 +1644,23 @@ const AI_TOOLS = [
             name: 'plan_inventory_organization',
             description: 'Analyze the current inventory and suggest safe organization improvements without moving or dropping items.',
             parameters: { type: 'object', properties: {}, additionalProperties: false }
+        }
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'request_chest_transfer',
+            description: 'Queue a deposit or withdrawal of an exact item/count from the nearest chest, trapped chest, or barrel. Protected items, gear, potions, and projectiles are refused. Requires explicit owner approval and a separate run command.',
+            parameters: {
+                type: 'object',
+                properties: {
+                    direction: { type: 'string', enum: ['deposit', 'withdraw'] },
+                    item_name: { type: 'string', minLength: 1, maxLength: 80 },
+                    count: { type: 'integer', minimum: 1, maximum: 64 }
+                },
+                required: ['direction', 'item_name', 'count'],
+                additionalProperties: false
+            }
         }
     },
     {
@@ -2106,6 +2141,12 @@ async function executeAiTool(name, args = {}, fromOwner = true, ownerMessage = n
                 return { ok: false, reason: 'An explicit owner request to sort the inventory is required.' };
             }
             return executeSortTask();
+
+        case 'request_chest_transfer':
+            if (!fromOwner || !/\\b(?:deposit|withdraw|transfer|put|take)\\b/i.test(String(ownerMessage || ''))) {
+                return { ok: false, reason: 'An explicit owner request naming the chest transfer is required.' };
+            }
+            return requestChestTransferTask(args.direction, args.item_name, args.count);
 
         case 'preview_blueprint':
             return previewBlueprint(args.blueprint, createInventorySnapshot(bot), bot.registry || {});
@@ -2613,6 +2654,14 @@ function sendCommand(command) {
     if (normalized === 'sort') {
         if (currentMode !== 'help') return log('[INVENTORY] Switch to Help Mode before sorting inventory.');
         return executeSortTask().then(result => log(result.ok ? '[INVENTORY] ' + JSON.stringify(result.result || result) : '[INVENTORY] ' + result.reason));
+    }
+    if (normalized.startsWith('transfer ')) {
+        const parts = normalized.slice(9).trim().split(/\\s+/);
+        const direction = parts[0];
+        const itemName = parts[1];
+        const count = Number(parts[2]);
+        const result = requestChestTransferTask(direction, itemName, count);
+        return log(result.ok ? '[TRANSFER] Task #' + result.task.id + ' queued and awaiting approval. Approve it, then use /run ' + result.task.id + '.' : '[TRANSFER] ' + result.reason);
     }
     if (normalized.startsWith('item ')) return printItemAdvice(value.replace(/^\/?item\s+/i, '').trim());
     if (normalized === 'tasks') return printTasks();
