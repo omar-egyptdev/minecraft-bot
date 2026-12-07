@@ -5,8 +5,11 @@ const COMMON_FOOD = new Set([
     'cooked_chicken', 'cooked_fish', 'cooked_mutton', 'cooked_porkchop',
     'cooked_rabbit', 'cookie', 'melon', 'mushroom_stew', 'pumpkin_pie',
     'rabbit_stew', 'raw_beef', 'raw_chicken', 'raw_fish', 'raw_mutton',
-    'raw_porkchop', 'raw_rabbit', 'sweet_berries'
+    'raw_porkchop', 'raw_rabbit', 'sweet_berries', 'fish', 'cooked_cod',
+    'cooked_salmon', 'raw_cod', 'raw_salmon'
 ]);
+
+const FOOD_ITEMS = new Set([...COMMON_FOOD, 'golden_apple', 'enchanted_golden_apple']);
 
 const PROTECTED_ITEMS = new Set([
     'diamond', 'diamond_block', 'diamond_ore', 'emerald', 'emerald_block',
@@ -87,6 +90,7 @@ function equipmentRole(item) {
 function recommendEquipment(items) {
     const recommendations = {};
     for (const role of EQUIPMENT_ROLES) {
+        recommendations[role] = null;
         const candidates = (Array.isArray(items) ? items : [])
             .filter(item => equipmentRole(item) === role)
             .map(item => ({
