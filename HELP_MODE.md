@@ -1,0 +1,58 @@
+# Help Mode
+
+Help Mode is a separate behavior profile inside the existing bot. Fight Mode remains the startup default.
+
+## Commands
+
+| Command | Description |
+|---|---|
+| `/mode help` | Switch into Help Mode |
+| `/mode fight` | Return to the existing Fight Mode |
+| `/inventory` | Print inventory, item categories, and protected valuables |
+| `/gear` | Recommend available armor and tools without equipping anything |
+| `/survival` | Print health, hunger, food, and rare-healing assessment |
+| `/help stop` | Emergency-stop Help Mode work and movement |
+| `/help resume` | Resume after an emergency stop |
+
+The owner can also send `mode help`, `mode fight`, `inventory`, or `survival` in the configured owner/party chat.
+
+## Current behavior
+
+- Help Mode blocks autonomous combat, player chasing, ender pearls, and generic held-item activation.
+- Inventory inspection is read-only.
+- Equipment advice ranks available armor and tools by material tier. It does not equip items yet.
+- Hunger is monitored. When enabled, Help Mode may eat common food found in the hotbar.
+- Golden apples and enchanted golden apples are treated as protected/rare items and are never automatically consumed by Help Mode.
+- Common food in the main inventory is reported but is not moved into the hotbar automatically.
+- Crafting, building, chest transfers, dropping items, and navigation are not enabled yet.
+- The emergency stop cancels queued Help Mode tasks and releases movement controls.
+
+## Configuration
+
+Add these optional settings to `.env`:
+
+```dotenv
+HELP_AUTO_EAT=true
+HELP_FOOD_THRESHOLD=12
+```
+
+- `HELP_AUTO_EAT`: automatically consume common food from the hotbar in Help Mode (default: `true`).
+- `HELP_FOOD_THRESHOLD`: hunger level at or below which the bot considers eating (default: `12`).
+
+Fight Mode continues to use its existing `AUTO_EAT` and `FOOD_THRESHOLD` settings.
+
+## Development and testing
+
+Use Node.js 22 or newer (the installed Mineflayer fork declares that engine requirement):
+
+```bash
+npm ci
+npm test
+npm start
+```
+
+The automated tests cover the permission policy, task lifecycle, inventory classification, equipment recommendations, survival assessment, and Help Mode safety guards. A passing CI run does not replace a live Minecraft-server test.
+
+## Known version mismatch
+
+The source header still says Minecraft Java 1.8.9, while the runtime default and AI prompt currently refer to 26.3. Confirm the actual server version before changing protocol-dependent behavior or adding pathfinding.
