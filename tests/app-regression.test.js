@@ -137,3 +137,7 @@ test('food-to-hotbar movement is an explicit owner-requested task', () => {
     assert.match(app, /executeFoodOrganizationTask\(\)/);
     assert.match(app, /ACTIONS\.ORGANIZE_INVENTORY/);
 });
+
+test('survival automation does not race active or queued Help Mode tasks', () => {
+    assert.match(app, /helpMode\.queue\.activeTaskId !== null \|\| helpMode\.queue\.list\(\{ includeTerminal: false \}\)\.length/);
+});
