@@ -20,6 +20,7 @@ Help Mode is a separate behavior profile inside the existing bot. Fight Mode rem
 | `/around` | Inspect nearby entities, workstations, storage, ores, and hazards |
 | `/organize` | Suggest safe inventory organization without moving items |
 | `/organize food` | Move one ordinary food stack to an empty hotbar slot after an explicit request |
+| `/organize food` | Move one ordinary food stack to an empty hotbar slot after an explicit request |
 | `/organize food` | Move one ordinary food stack into an empty hotbar slot after an explicit request |
 | `/tasks` | List active Help Mode tasks |
 | `/approve <task-id>` | Approve a pending task |
@@ -36,7 +37,7 @@ The owner can also send `mode help`, `mode fight`, `inventory`, or `survival` in
 - Help Mode blocks autonomous combat, player chasing, ender pearls, and generic held-item activation.
 - Inventory inspection is read-only.
 - Equipment advice ranks available armor and non-combat tools by material tier. `/equip <role>` can equip the best available armor/tool after an explicit owner request and verifies the resulting equipment slot. Swords, bows, and shields remain Fight Mode equipment.
-- Recipe planning checks registry recipes, current ingredients, and nearby crafting-table requirements. `/craft` executes only after an explicit owner request, selects a recipe with verifiable ingredient metadata, blocks protected/rare ingredients, and verifies the inventory increase. If ingredient metadata is missing or unknown, crafting fails closed. A separate rare-ingredient approval workflow is not implemented yet.
+- Recipe planning checks registry recipes, current ingredients, and nearby crafting-table requirements. `/craft` executes only after an explicit owner request, selects a recipe with verifiable ingredient metadata, blocks protected/rare ingredients, and verifies the inventory increase. If ingredient metadata is missing or unknown, crafting fails closed. A separate rare-ingredient approval workflow is not implemented yet. A separate rare-ingredient approval workflow is not implemented yet.
 - Tool advice recommends a suitable pickaxe, axe, shovel, or hoe based on a known block category or task.
 - Nearby-world inspection is a bounded local scan of visible entities and selected block groups, not a full map.
 - Inventory organization produces suggestions by default. `/organize food` is a separate owner-requested action that moves exactly one ordinary-food stack from the main inventory into an empty hotbar slot, never swaps with an occupied slot, never drops items, and verifies the resulting slots.
