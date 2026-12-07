@@ -10,6 +10,7 @@ const { recommendToolForBlock, recommendToolForTask } = require('./toolAdvisor')
 const { createWorldSnapshot, nearbyEntities, nearbyBlockGroups } = require('./worldAwareness');
 const { planInventoryOrganization } = require('./organization');
 const { validateBlueprint, previewBlueprint } = require('./blueprint');
+const { planTask, approveTask, cancelTask, executeNextTask } = require('./taskPlanner');
 
 function createHelpMode(options = {}) {
     const queue = new TaskQueue({ maxTasks: options.maxTasks });
@@ -20,6 +21,18 @@ function createHelpMode(options = {}) {
         policy,
         authorize(action, context) {
             return authorizeAction(action, context, policy);
+        },
+        planTask(intent, context) {
+            return planTask(this, intent, context);
+        },
+        approveTask(id) {
+            return approveTask(this, id);
+        },
+        cancelTask(id, reason) {
+            return cancelTask(this, id, reason);
+        },
+        executeNextTask(handlers, context) {
+            return executeNextTask(this, handlers, context);
         },
         emergencyStop(reason = 'Help Mode emergency stop.') {
             queue.stop(reason);
@@ -52,5 +65,9 @@ module.exports = {
     planInventoryOrganization,
     validateBlueprint,
     previewBlueprint,
+    planTask,
+    approveTask,
+    cancelTask,
+    executeNextTask,
     createHelpMode
 };
