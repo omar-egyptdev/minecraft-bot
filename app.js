@@ -2205,8 +2205,8 @@ async function executeAiTool(name, args = {}, fromOwner = true, ownerMessage = n
             return executeFoodOrganizationTask();
 
         case 'sort_inventory':
-            if (!fromOwner || !/\\b(?:sort|organize|organise)\\b/i.test(String(ownerMessage || '')) ||
-                /\\b(?:don't|do not|dont|never)\\s+(?:sort|organize|organise)\\b/i.test(String(ownerMessage || ''))) {
+            if (!fromOwner || !/\b(?:sort|organize|organise)\b/i.test(String(ownerMessage || '')) ||
+                /\b(?:don't|do not|dont|never)\s+(?:sort|organize|organise)\b/i.test(String(ownerMessage || ''))) {
                 return { ok: false, reason: 'An explicit owner request to sort the inventory is required.' };
             }
             return executeSortTask();
@@ -2214,8 +2214,8 @@ async function executeAiTool(name, args = {}, fromOwner = true, ownerMessage = n
         case 'request_item_disposal': {
             const ownerText = String(ownerMessage || '').toLowerCase();
             const itemText = String(args.item_name || '').toLowerCase().replace(/_/g, ' ');
-            const numbers = ownerText.match(/\\d+/g) || [];
-            if (!fromOwner || !/\\b(?:discard|drop|throw away|dispose)\\b/.test(ownerText) ||
+            const numbers = ownerText.match(/\d+/g) || [];
+            if (!fromOwner || !/\b(?:discard|drop|throw away|dispose)\b/.test(ownerText) ||
                 !ownerText.includes(itemText) || !numbers.includes(String(args.count))) {
                 return { ok: false, reason: 'The owner must explicitly name the discard action, exact item, and count.' };
             }
@@ -2225,10 +2225,10 @@ async function executeAiTool(name, args = {}, fromOwner = true, ownerMessage = n
         case 'request_chest_transfer': {
             const ownerText = String(ownerMessage || '').toLowerCase();
             const itemText = String(args.item_name || '').toLowerCase().replace(/_/g, ' ');
-            const numbers = ownerText.match(/\\d+/g) || [];
+            const numbers = ownerText.match(/\d+/g) || [];
             const directionWord = args.direction === 'deposit'
-                ? /\\b(?:deposit|put|store)\\b/.test(ownerText)
-                : /\\b(?:withdraw|take|get)\\b/.test(ownerText);
+                ? /\b(?:deposit|put|store)\b/.test(ownerText)
+                : /\b(?:withdraw|take|get)\b/.test(ownerText);
             if (!fromOwner || !directionWord || !ownerText.includes(itemText) || !numbers.includes(String(args.count))) {
                 return { ok: false, reason: 'The owner must explicitly name the transfer direction, exact item, and count.' };
             }
@@ -2239,15 +2239,15 @@ async function executeAiTool(name, args = {}, fromOwner = true, ownerMessage = n
             return previewBlueprint(args.blueprint, createInventorySnapshot(bot), bot.registry || {});
 
         case 'request_blueprint_build':
-            if (!fromOwner || !/\\b(?:build|place|construct)\\b/i.test(String(ownerMessage || '')) ||
-                /\\b(?:don't|do not|dont|never)\\s+(?:build|place|construct)\\b/i.test(String(ownerMessage || ''))) {
+            if (!fromOwner || !/\b(?:build|place|construct)\b/i.test(String(ownerMessage || '')) ||
+                /\b(?:don't|do not|dont|never)\s+(?:build|place|construct)\b/i.test(String(ownerMessage || ''))) {
                 return { ok: false, reason: 'An explicit owner request to build this exact blueprint is required.' };
             }
             return requestBlueprintBuildTask(args.blueprint);
 
         case 'run_approved_task':
-            return fromOwner && /\\b(?:run|execute|start)\\b/i.test(String(ownerMessage || '')) &&
-                (String(ownerMessage).match(/\\d+/g) || []).includes(String(args.task_id))
+            return fromOwner && /\b(?:run|execute|start)\b/i.test(String(ownerMessage || '')) &&
+                (String(ownerMessage).match(/\d+/g) || []).includes(String(args.task_id))
                 ? runApprovedTask(args.task_id)
                 : { ok: false, reason: 'An explicit owner request naming the approved task ID is required.' };
 
@@ -2326,7 +2326,7 @@ async function executeAiTool(name, args = {}, fromOwner = true, ownerMessage = n
             return throwEnderPearl(args.username || null, 'AI');
 
         case 'follow_owner': {
-            if (!fromOwner || !/\\b(?:follow|come with|stay with)\\b/i.test(String(ownerMessage || ''))) {
+            if (!fromOwner || !/\b(?:follow|come with|stay with)\b/i.test(String(ownerMessage || ''))) {
                 return { ok: false, message: 'An explicit owner request to follow is required.' };
             }
             const authorization = helpMode.authorize(ACTIONS.NAVIGATE, { ownerRequested: true });
@@ -2338,7 +2338,7 @@ async function executeAiTool(name, args = {}, fromOwner = true, ownerMessage = n
         }
 
         case 'stop_following_owner':
-            if (!fromOwner || !/\\b(?:stay|stop following|unfollow)\\b/i.test(String(ownerMessage || ''))) {
+            if (!fromOwner || !/\b(?:stay|stop following|unfollow)\b/i.test(String(ownerMessage || ''))) {
                 return { ok: false, message: 'An explicit owner request to stop following is required.' };
             }
             followOwner = false;
@@ -2754,14 +2754,14 @@ function sendCommand(command) {
         return executeSortTask().then(result => log(result.ok ? '[INVENTORY] ' + JSON.stringify(result.result || result) : '[INVENTORY] ' + result.reason));
     }
     if (normalized.startsWith('discard ')) {
-        const parts = normalized.slice(8).trim().split(/\\s+/);
+        const parts = normalized.slice(8).trim().split(/\s+/);
         const itemName = parts[0];
         const count = Number(parts[1]);
         const result = requestItemDisposalTask(itemName, count);
         return log(result.ok ? '[DISCARD] Task #' + result.task.id + ' queued and awaiting approval. Approve it, then use /run ' + result.task.id + '.' : '[DISCARD] ' + result.reason);
     }
     if (normalized.startsWith('transfer ')) {
-        const parts = normalized.slice(9).trim().split(/\\s+/);
+        const parts = normalized.slice(9).trim().split(/\s+/);
         const direction = parts[0];
         const itemName = parts[1];
         const count = Number(parts[2]);
