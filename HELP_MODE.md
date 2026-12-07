@@ -27,6 +27,8 @@ Help Mode is a separate behavior profile inside the existing bot. Fight Mode rem
 | `/approve <task-id>` | Approve a pending task |
 | `/cancel <task-id>` | Cancel a task |
 | `/run <task-id>` | Execute an approved, queued build, rare craft, chest transfer, or disposal task |
+| `/follow` | Enable conservative owner-follow movement in Help Mode |
+| `/stay` | Stop owner following |
 | `/memory` | Show recent persistent owner-approved notes |
 | `/remember <text>` | Save an owner-approved note while in Help Mode |
 | `/help stop` | Emergency-stop Help Mode work and movement |
@@ -36,7 +38,7 @@ The owner can also send mode help, mode fight, inventory, or survival in the con
 
 ## Current behavior
 
-- Help Mode blocks autonomous combat, player chasing, ender pearls, and generic held-item activation.
+- Help Mode blocks autonomous combat, player chasing, ender pearls, and generic held-item activation. Explicit `/follow` tracks only the configured owner, stops at unknown/hazardous footing, never sprints, and pauses beyond 20 blocks.
 - Inventory inspection is read-only.
 - Equipment advice ranks available armor and non-combat tools by material tier. /equip <role> can equip the best available armor/tool after an explicit owner request and verifies the resulting equipment slot. Swords, bows, and shields remain Fight Mode equipment.
 - Recipe planning checks registry recipes, current ingredients, and nearby crafting-table requirements. /craft executes only after an explicit owner request, selects a recipe with verifiable ingredient metadata, blocks protected/rare ingredients by default, and verifies the inventory increase. If ingredient metadata is missing or unknown, crafting fails closed. Recipes that consume recognized protected/rare ingredients are queued for explicit approval and require a separate `/run <task-id>` action; missing or unknown ingredient metadata still cannot be approved around.
@@ -53,8 +55,8 @@ The owner can also send mode help, mode fight, inventory, or survival in the con
 - Item advice distinguishes ordinary food, rare/protected items, equipment, potions, blocks, combat items, and hazardous items. Potion advice now inspects exposed legacy NBT / modern component metadata and reports recognized potion identifiers or custom effect IDs; it does not translate unknown numeric effect IDs, infer server behavior, drink, or throw potions. Missing or partial metadata remains unknown and all potion use stays disabled.
 - Common food in the main inventory is not moved automatically; the owner must explicitly request /organize food or ask the bot to move ordinary food to the hotbar.
 - Persistent memory is stored as bounded JSONL in memory/help-memory.jsonl; only explicit owner requests create notes, and obvious credentials/secrets are rejected.
-- The task planner validates permissions, supports approval/cancellation, serializes execution, and requires a verified postcondition before marking a task complete. Verified executors are wired for equipment, safe crafting, one-stack food organization, and separately approved blueprint placement; navigation handlers remain pending.
-- Chest transfers, dropping items, and navigation are not enabled yet. Crafting requires fully identified ingredients; protected/rare ingredients require a task approval plus a separate explicit run action. Build placement requires a second explicit run action after approval.
+- The task planner validates permissions, supports approval/cancellation, serializes execution, and requires a verified postcondition before marking a task complete. Verified executors are wired for equipment, safe crafting, one-stack food organization, protected-stack-safe inventory sorting, separately approved blueprint placement, rare-ingredient crafting, chest transfers, and exact-count item disposal.
+- Chest transfers and exact-count item disposal require approval plus a separate run action. Crafting requires fully identified ingredients; protected/rare ingredients require approval plus a separate run action. Build placement also requires a second explicit run action after approval. Help Mode owner-follow is a conservative direct-movement fallback, not full pathfinding.
 - The emergency stop cancels queued/active task records and releases movement controls. It cannot roll back a Minecraft action packet already sent to the server; an in-flight craft or inventory transaction may still finish.
 
 ## Configuration
