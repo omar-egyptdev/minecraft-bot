@@ -12,7 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const { createRequire } = require('module');
 const { uIOhook, UiohookKey } = require('uiohook-napi');
-const { createHelpMode, createInventorySnapshot, recommendEquipment, assessSurvival, MemoryStore, planCrafting, inspectCraftingApproval, recommendToolForBlock, recommendToolForTask, createWorldSnapshot, planInventoryOrganization, previewBlueprint, equipBestItem, isExplicitEquipRequest, recommendHelpEquipment, assessItemUse, executeCrafting, isExplicitCraftRequest, moveCommonFoodToHotbar, isExplicitFoodOrganizationRequest, sortInventorySafely, validateBuildEnvironment, placeBlueprintBatch, MAX_BUILD_PLACEMENTS, validateTransferRequest, executeChestTransfer, validateDisposalRequest, disposeInventoryItem, inspectPotionForUse, useApprovedPotion, ACTIONS } = require('./help');
+const { createHelpMode, createInventorySnapshot, recommendEquipment, assessSurvival, MemoryStore, planCrafting, inspectCraftingApproval, recommendToolForBlock, recommendToolForTask, createWorldSnapshot, planInventoryOrganization, previewBlueprint, equipBestItem, isExplicitEquipRequest, recommendHelpEquipment, assessItemUse, executeCrafting, isExplicitCraftRequest, moveCommonFoodToHotbar, isExplicitFoodOrganizationRequest, sortInventorySafely, validateBuildEnvironment, placeBlueprintBatch, MAX_BUILD_PLACEMENTS, validateTransferRequest, executeChestTransfer, validateDisposalRequest, disposeInventoryItem, inspectPotionForUse, useApprovedPotion, findSafePath, isWalkable, ACTIONS } = require('./help');
 
 // ============================================
 // CONFIGURATION (.env)
@@ -128,6 +128,11 @@ let partyJoined = false;
 let controlMode = false;
 let emergencyStopped = false;
 let followOwner = false;
+let helpFollowPath = null;
+let helpFollowPathIndex = 0;
+let helpFollowGoal = null;
+let helpFollowLastPlanAt = 0;
+let helpFollowLookKey = '';
 let partyInterval = null;
 let trackingInterval = null;
 let combatInterval = null;
@@ -1069,16 +1074,26 @@ async function autonomousTick() {
     }
 }
 
+function resetHelpFollowPath() {
+    helpFollowPath = null;
+    helpFollowPathIndex = 0;
+    helpFollowGoal = null;
+    helpFollowLastPlanAt = 0;
+    helpFollowLookKey = '';
+}
+
 function runFollowOwner() {
     const owner = getOwnerPlayer();
     if (!owner || !owner.entity || !owner.entity.position || !bot.entity) {
         stopAutonomousMovement();
+        resetHelpFollowPath();
         return;
     }
 
     const distance = distanceBetween(bot.entity.position, owner.entity.position);
     if (distance <= 3.5) {
         stopAutonomousMovement();
+        resetHelpFollowPath();
         faceEntity(owner.entity);
         return;
     }
@@ -1086,36 +1101,68 @@ function runFollowOwner() {
     const maxDistance = currentMode === 'help' ? 20 : 32;
     if (distance > maxDistance) {
         stopAutonomousMovement();
+        resetHelpFollowPath();
         return;
     }
 
     if (currentMode === 'help') {
-        // Help Mode uses a deliberately conservative local movement fallback:
-        // never sprint, never bridge gaps, and stop if the next step or its footing is unknown.
-        if (typeof bot.blockAt !== 'function' || !bot.entity.position) {
+        const now = Date.now();
+        const goalMoved = !helpFollowGoal ||
+            Math.hypot(owner.entity.position.x - helpFollowGoal.x, owner.entity.position.z - helpFollowGoal.z) > 2;
+        const pathFinished = !Array.isArray(helpFollowPath) || helpFollowPathIndex >= helpFollowPath.length;
+        if (goalMoved || pathFinished || now - helpFollowLastPlanAt > 5000) {
+            const planned = findSafePath(bot, owner.entity.position, { maxDistance: 20, maxNodes: 600 });
+            helpFollowPath = planned.ok ? planned.path : null;
+            helpFollowPathIndex = 0;
+            helpFollowGoal = { x: owner.entity.position.x, y: owner.entity.position.y, z: owner.entity.position.z };
+            helpFollowLastPlanAt = now;
+            helpFollowLookKey = '';
+            if (!planned.ok) {
+                stopAutonomousMovement();
+                return;
+            }
+        }
+
+        if (!helpFollowPath || helpFollowPathIndex >= helpFollowPath.length) {
             stopAutonomousMovement();
             return;
         }
-        const dx = owner.entity.position.x - bot.entity.position.x;
-        const dz = owner.entity.position.z - bot.entity.position.z;
-        const length = Math.hypot(dx, dz) || 1;
-        const next = bot.entity.position.offset((dx / length) * 0.65, 0, (dz / length) * 0.65);
-        const feet = bot.blockAt(next);
-        const head = bot.blockAt(next.offset(0, 1, 0));
-        const floor = bot.blockAt(next.offset(0, -1, 0));
-        const hazardPattern = /(?:lava|water|fire|cactus|magma|campfire|powder_snow|sweet_berry_bush|cobweb)/;
-        const safeEmpty = block => block && !hazardPattern.test(block.name || '') &&
-            (block.name === 'air' || block.name === 'cave_air' ||
-            block.name === 'void_air' || block.boundingBox === 'empty');
-        const safeFloor = block => block && block.boundingBox === 'block' &&
-            !hazardPattern.test(block.name || '');
-        if (!safeEmpty(feet) || !safeEmpty(head) || !safeFloor(floor)) {
+
+        const waypoint = helpFollowPath[helpFollowPathIndex];
+        if (!isWalkable(bot, waypoint.x, waypoint.y, waypoint.z)) {
+            resetHelpFollowPath();
             stopAutonomousMovement();
             return;
         }
-        faceEntity(owner.entity);
+        const VectorClass = bot.entity.position.constructor;
+        const target = new VectorClass(waypoint.x + 0.5, waypoint.y, waypoint.z + 0.5);
+        const horizontalDistance = Math.hypot(
+            bot.entity.position.x - target.x,
+            bot.entity.position.z - target.z
+        );
+        if (horizontalDistance < 0.35 && Math.abs(bot.entity.position.y - target.y) < 0.55) {
+            helpFollowPathIndex++;
+            if (helpFollowPathIndex >= helpFollowPath.length) {
+                stopAutonomousMovement();
+                return;
+            }
+        }
+
+        const next = helpFollowPath[helpFollowPathIndex];
+        if (!next) {
+            stopAutonomousMovement();
+            return;
+        }
+        const nextTarget = new VectorClass(next.x + 0.5, next.y, next.z + 0.5);
+        const lookKey = next.x + ',' + next.y + ',' + next.z;
+        if (lookKey !== helpFollowLookKey) {
+            helpFollowLookKey = lookKey;
+            try {
+                Promise.resolve(bot.lookAt(nextTarget.offset(0, 1.2, 0), true)).catch(() => {});
+            } catch {}
+        }
         setControl('sprint', false);
-        setControl('jump', false);
+        setControl('jump', next.y > Math.floor(bot.entity.position.y));
         setControl('forward', true);
         return;
     }
@@ -1186,6 +1233,7 @@ function switchBotMode(nextMode, source = 'Owner') {
     }
     stopAutonomousMovement();
     followOwner = false;
+    resetHelpFollowPath();
     currentMode = requested;
     if (currentMode === 'help') {
         log(`[MODE] Help Mode enabled by ${source}. Combat, chasing, pearls, and generic item-use tools are blocked until safe Help Mode handlers are implemented.`);
@@ -2395,6 +2443,7 @@ async function executeAiTool(name, args = {}, fromOwner = true, ownerMessage = n
                 return { ok: false, message: 'An explicit owner request to stop following is required.' };
             }
             followOwner = false;
+            resetHelpFollowPath();
             if (!findNearestEnemy(CONFIG.chaseRange + 8)) stopAutonomousMovement();
             return { ok: true, message: 'Owner following disabled.' };
 
@@ -2881,6 +2930,7 @@ function sendCommand(command) {
     }
     if (normalized === 'stay' || normalized === 'unfollow') {
         followOwner = false;
+        resetHelpFollowPath();
         stopAutonomousMovement();
         log('[BOT] Owner following disabled.');
         return;
