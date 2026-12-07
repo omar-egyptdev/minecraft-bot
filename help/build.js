@@ -2,7 +2,6 @@
 
 const MAX_BUILD_PLACEMENTS = 16;
 const MAX_PLACE_DISTANCE = 4.5;
-const { Vec3 } = require('vec3');
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -10,8 +9,8 @@ function positionKey(position) {
     return [position.x, position.y, position.z].join(',');
 }
 
-function resolveBuildPosition(origin, placement) {
-    return new Vec3(
+function resolveBuildPosition(origin, placement, VectorClass) {
+    return new VectorClass(
         Math.floor(origin.x) + placement.x,
         Math.floor(origin.y) + placement.y,
         Math.floor(origin.z) + placement.z
@@ -38,12 +37,12 @@ function isAir(block) {
 
 function getSupport(bot, targetPosition, plannedPositions) {
     const directions = [
-        { offset: new Vec3(0, -1, 0), face: new Vec3(0, 1, 0) },
-        { offset: new Vec3(0, 0, -1), face: new Vec3(0, 0, 1) },
-        { offset: new Vec3(0, 0, 1), face: new Vec3(0, 0, -1) },
-        { offset: new Vec3(-1, 0, 0), face: new Vec3(1, 0, 0) },
-        { offset: new Vec3(1, 0, 0), face: new Vec3(-1, 0, 0) },
-        { offset: new Vec3(0, 1, 0), face: new Vec3(0, -1, 0) }
+        { offset: new targetPosition.constructor(0, -1, 0), face: new targetPosition.constructor(0, 1, 0) },
+        { offset: new targetPosition.constructor(0, 0, -1), face: new targetPosition.constructor(0, 0, 1) },
+        { offset: new targetPosition.constructor(0, 0, 1), face: new targetPosition.constructor(0, 0, -1) },
+        { offset: new targetPosition.constructor(-1, 0, 0), face: new targetPosition.constructor(1, 0, 0) },
+        { offset: new targetPosition.constructor(1, 0, 0), face: new targetPosition.constructor(-1, 0, 0) },
+        { offset: new targetPosition.constructor(0, 1, 0), face: new targetPosition.constructor(0, -1, 0) }
     ];
     for (const direction of directions) {
         const position = targetPosition.plus(direction.offset);
@@ -74,6 +73,8 @@ function validateBuildEnvironment(bot, blueprint, origin) {
 
     const registry = getRegistry(bot);
     const placements = [];
+    const VectorClass = bot.entity.position.constructor;
+    if (typeof VectorClass !== 'function') return { ok: false, reason: 'Bot position vector type is unavailable.' };
     const required = new Map();
     const occupied = new Set();
     for (const entry of blueprint.blocks) {
@@ -85,7 +86,7 @@ function validateBuildEnvironment(bot, blueprint, origin) {
             entry.x < 0 || entry.y < 0 || entry.z < 0 || entry.x > 15 || entry.y > 15 || entry.z > 15) {
             return { ok: false, reason: 'Blueprint coordinates are invalid.' };
         }
-        const position = resolveBuildPosition(origin, entry);
+        const position = resolveBuildPosition(origin, entry, VectorClass);
         const key = positionKey(position);
         if (occupied.has(key)) return { ok: false, reason: 'Blueprint contains duplicate target coordinates.' };
         occupied.add(key);
