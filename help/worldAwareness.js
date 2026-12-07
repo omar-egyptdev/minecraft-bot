@@ -97,7 +97,7 @@ function createWorldSnapshot(bot, options = {}) {
         available: true,
         scanRadius: maxDistance,
         position: { x: round(position.x), y: round(position.y), z: round(position.z) },
-        nearbyEntities: nearbyEntities(bot, Math.max(maxDistance, 24), 12),
+        nearbyEntities: nearbyEntities(bot, maxDistance, 12),
         nearbyBlocks: nearbyBlockGroups(bot, { maxDistance, countPerGroup: options.countPerGroup }),
         note: 'Bounded nearby scan only; this is not a full world map.'
     };
