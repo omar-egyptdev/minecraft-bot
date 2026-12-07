@@ -13,6 +13,7 @@ Help Mode is a separate behavior profile inside the existing bot. Fight Mode rem
 | `/equip <role>` | Equip the best available armor or non-combat tool after an explicit request |
 | `/survival` | Print health, hunger, food, and rare-healing assessment |
 | `/item <name>` | Check whether an exact inventory item is safe to use |
+| `/drink <slot>` | Queue a recognized beneficial drinkable potion for approval and separate execution |
 | `/recipe <item> [count]` | Check recipe availability and current ingredients; does not craft |
 | `/craft <item> [count]` | Craft a requested item using safe, identified ingredients |
 | `/tool block <name>` | Recommend a tool for a block |
@@ -52,7 +53,7 @@ The owner can also send mode help, mode fight, inventory, or survival in the con
 - Hunger is monitored. When enabled, Help Mode may eat common food found in the hotbar.
 - Golden apples and enchanted golden apples are protected/rare items and are never automatically consumed by Help Mode.
 - Potions with unknown effects, combat weapons/projectiles, dangerous buckets, and unapproved block placement are not activated by Help Mode.
-- Item advice distinguishes ordinary food, rare/protected items, equipment, potions, blocks, combat items, and hazardous items. Potion advice now inspects exposed legacy NBT / modern component metadata and reports recognized potion identifiers or custom effect IDs; it does not translate unknown numeric effect IDs, infer server behavior, drink, or throw potions. Missing or partial metadata remains unknown and all potion use stays disabled.
+- Item advice distinguishes ordinary food, rare/protected items, equipment, potions, blocks, combat items, and hazardous items. Potion advice inspects exposed legacy NBT / modern component metadata and reports recognized potion identifiers or custom effect IDs. Only an allowlist of recognized beneficial drinkable potion identifiers can be queued through /drink; use requires approval plus a separate /run command and verifies the inventory decrease. Splash/lingering potions, unknown identifiers, and unrecognized effects are never activated or thrown. Healing/regeneration potions are refused when health is already high.
 - Common food in the main inventory is not moved automatically; the owner must explicitly request /organize food or ask the bot to move ordinary food to the hotbar.
 - Persistent memory is stored as bounded JSONL in memory/help-memory.jsonl; only explicit owner requests create notes, and obvious credentials/secrets are rejected.
 - The task planner validates permissions, supports approval/cancellation, serializes execution, and requires a verified postcondition before marking a task complete. Verified executors are wired for equipment, safe crafting, one-stack food organization, protected-stack-safe inventory sorting, separately approved blueprint placement, rare-ingredient crafting, chest transfers, and exact-count item disposal.
@@ -83,7 +84,7 @@ npm test
 npm start
 ```
 
-Automated tests cover the permission policy, task lifecycle, inventory classification and movement, equipment selection/verification, survival assessment, recipe safety and post-craft verification, persistent memory, world scans, blueprint validation, and Fight Mode regression guards. A passing CI run does not replace a live Minecraft-server test.
+Automated tests cover the permission policy, task lifecycle, inventory classification, movement and sorting, equipment selection/verification, survival assessment, recipe safety and post-craft verification, potion metadata and approved use, chest transfer/disposal verification, persistent memory, world scans, blueprint validation/placement preflight, and Fight Mode regression guards. A passing CI run does not replace a live Minecraft-server test.
 
 ## Minecraft protocol compatibility
 
