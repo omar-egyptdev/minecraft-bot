@@ -161,16 +161,19 @@ async function useApprovedPotion(bot, slot, expectedPotion) {
     if (!assessment.allowed || assessment.potion !== expectedPotion) {
         return { ok: false, verified: false, reason: assessment.reason || 'The approved potion changed before execution.' };
     }
-    if (['healing', 'strong_healing'].includes(assessment.potion) && Number(bot.health) >= 20) {
+    if (['healing', 'strong_healing'].includes(assessment.potion) && (!Number.isFinite(bot.health) || Number(bot.health) >= 20)) {
         return { ok: false, verified: false, reason: 'Health is already full; refusing to waste a healing potion.' };
     }
-    if (['regeneration', 'long_regeneration', 'strong_regeneration'].includes(assessment.potion) && Number(bot.health) >= 19) {
+    if (['regeneration', 'long_regeneration', 'strong_regeneration'].includes(assessment.potion) && (!Number.isFinite(bot.health) || Number(bot.health) >= 19)) {
         return { ok: false, verified: false, reason: 'Health is high enough that regeneration potion use is not justified.' };
     }
     const before = bot.inventory.slots.reduce((sum, entry) =>
         sum + (entry?.name === 'potion' ? Number(entry.count) || 0 : 0), 0);
     try {
         await bot.equip(item, 'hand');
+        if (!bot.heldItem || bot.heldItem.name !== 'potion') {
+            return { ok: false, verified: false, reason: 'The approved drinkable potion is not confirmed in the main hand.' };
+        }
         await bot.consume();
     } catch (error) {
         return { ok: false, verified: false, reason: 'Potion consumption failed: ' + error.message };
