@@ -1230,6 +1230,30 @@ function printToolAdvice(kind, value) {
     console.log('=================================');
 }
 
+function printTasks() {
+    const tasks = helpMode.queue.list({ includeTerminal: false });
+    console.log('\n========== HELP MODE TASKS ==========');
+    if (!tasks.length) console.log('(no active tasks)');
+    for (const task of tasks) {
+        console.log('#' + task.id + ' [' + task.state + '] ' + task.type + (task.description ? ': ' + task.description : ''));
+    }
+    console.log('=====================================');
+}
+
+function approveTaskFromCommand(command) {
+    const id = Number(String(command).replace(/^\/?approve\s+/i, '').trim());
+    if (!Number.isInteger(id) || id < 1) return log('[TASK] Usage: /approve <task-id>');
+    const result = helpMode.approveTask(id);
+    log(result.ok ? '[TASK] Approved task #' + id + '.' : '[TASK] ' + result.reason);
+}
+
+function cancelTaskFromCommand(command) {
+    const id = Number(String(command).replace(/^\/?cancel\s+/i, '').trim());
+    if (!Number.isInteger(id) || id < 1) return log('[TASK] Usage: /cancel <task-id>');
+    const result = helpMode.cancelTask(id, 'Cancelled by owner.');
+    log(result.ok ? '[TASK] Cancelled task #' + id + '.' : '[TASK] ' + result.reason);
+}
+
 function printOrganizationPlan() {
     if (!spawned || !bot || !bot.inventory) {
         log('[INVENTORY] Bot inventory is not available while disconnected.');
@@ -1444,6 +1468,40 @@ const AI_TOOLS = [
                     }
                 },
                 required: ['blueprint'],
+                additionalProperties: false
+            }
+        }
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'list_tasks',
+            description: 'List non-terminal Help Mode tasks and their approval/execution status.',
+            parameters: { type: 'object', properties: {}, additionalProperties: false }
+        }
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'approve_task',
+            description: 'Approve a Help Mode task only when the owner explicitly asks to approve that task.',
+            parameters: {
+                type: 'object',
+                properties: { task_id: { type: 'integer', minimum: 1 } },
+                required: ['task_id'],
+                additionalProperties: false
+            }
+        }
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'cancel_task',
+            description: 'Cancel a Help Mode task when the owner asks to cancel it.',
+            parameters: {
+                type: 'object',
+                properties: { task_id: { type: 'integer', minimum: 1 } },
+                required: ['task_id'],
                 additionalProperties: false
             }
         }
@@ -1698,7 +1756,7 @@ async function executeAiTool(name, args = {}, fromOwner = true, ownerMessage = n
     if (currentMode !== 'help' && ['recall_memory', 'remember_note'].includes(name)) {
         return { ok: false, message: 'Persistent Help Mode memory is only available in Help Mode.' };
     }
-    if (currentMode === 'help' && !['get_game_state', 'get_inventory', 'recommend_equipment', 'assess_survival', 'recall_memory', 'remember_note', 'plan_crafting', 'recommend_tool', 'inspect_surroundings', 'plan_inventory_organization', 'preview_blueprint', 'look_at_player', 'send_owner_message'].includes(name)) {
+    if (currentMode === 'help' && !['get_game_state', 'get_inventory', 'recommend_equipment', 'assess_survival', 'recall_memory', 'remember_note', 'plan_crafting', 'recommend_tool', 'inspect_surroundings', 'plan_inventory_organization', 'preview_blueprint', 'list_tasks', 'approve_task', 'cancel_task', 'look_at_player', 'send_owner_message'].includes(name)) {
         return { ok: false, message: `${name} is not enabled in Help Mode yet. This action is blocked until its safe Help Mode handler is available.` };
     }
     if (!spawned || !bot.entity) return { ok: false, message: 'Bot is not connected.' };
@@ -1742,6 +1800,15 @@ async function executeAiTool(name, args = {}, fromOwner = true, ownerMessage = n
 
         case 'preview_blueprint':
             return previewBlueprint(args.blueprint, createInventorySnapshot(bot), bot.registry || {});
+
+        case 'list_tasks':
+            return { tasks: helpMode.queue.list({ includeTerminal: false }) };
+
+        case 'approve_task':
+            return fromOwner ? helpMode.approveTask(args.task_id) : { ok: false, reason: 'Only the owner can approve tasks.' };
+
+        case 'cancel_task':
+            return fromOwner ? helpMode.cancelTask(args.task_id, 'Cancelled by owner.') : { ok: false, reason: 'Only the owner can cancel tasks.' };
 
         case 'recall_memory':
             return { records: helpMemory.recent(args.limit || 10) };
@@ -1843,7 +1910,7 @@ async function runAiRequest(reason, ownerMessage = null) {
         ];
 
         const fromOwner = Boolean(ownerMessage);
-        const helpAllowedTools = new Set(['get_game_state', 'get_inventory', 'recommend_equipment', 'assess_survival', 'recall_memory', 'remember_note', 'plan_crafting', 'recommend_tool', 'inspect_surroundings', 'plan_inventory_organization', 'preview_blueprint', 'look_at_player', 'send_owner_message']);
+        const helpAllowedTools = new Set(['get_game_state', 'get_inventory', 'recommend_equipment', 'assess_survival', 'recall_memory', 'remember_note', 'plan_crafting', 'recommend_tool', 'inspect_surroundings', 'plan_inventory_organization', 'preview_blueprint', 'list_tasks', 'approve_task', 'cancel_task', 'look_at_player', 'send_owner_message']);
         const toolList = currentMode === 'help'
             ? AI_TOOLS.filter(tool => helpAllowedTools.has(tool.function.name))
             : (fromOwner
@@ -2144,6 +2211,9 @@ function printHelp() {
 /tool task <text>   Recommend a tool for a task
 /around              Inspect nearby entities, blocks, and hazards
 /organize            Suggest safe inventory organization
+/tasks               List active Help Mode tasks
+/approve <task-id>   Approve a pending task
+/cancel <task-id>    Cancel a task
 /memory              Show recent persistent Help Mode notes
 /remember <text>     Save an owner-approved note in Help Mode
 /control             Enable keyboard control mode
@@ -2198,6 +2268,9 @@ function sendCommand(command) {
     if (normalized === 'memory') return printMemory();
     if (normalized === 'around') return printAround();
     if (normalized === 'organize') return printOrganizationPlan();
+    if (normalized === 'tasks') return printTasks();
+    if (normalized.startsWith('approve ')) return approveTaskFromCommand(value);
+    if (normalized.startsWith('cancel ')) return cancelTaskFromCommand(value);
     if (normalized.startsWith('recipe ')) {
         const parts = value.replace(/^\/?recipe\s+/i, '').trim().split(/\s+/);
         const count = /^\d+$/.test(parts[parts.length - 1]) ? Number(parts.pop()) : 1;
