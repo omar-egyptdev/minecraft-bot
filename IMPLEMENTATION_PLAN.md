@@ -52,7 +52,7 @@
 - Add item-specific use handlers (food, armor, potions, blocks, tools).
 - Keep memory opt-in/owner-scoped and exclude secrets.
 
-### Stage 4 — Crafting and tool advice
+### Stage 4 — Crafting and tool advice (read-only recipe planning and tool recommendations implemented; actual crafting remains pending)
 - Discover recipes from the installed Minecraft data/runtime API.
 - Check ingredients and crafting-table requirements before acting.
 - Craft only requested items and verify inventory changes.
@@ -96,6 +96,8 @@
 
 - Stage 0 and the Help Mode foundation are implemented on the `help-mode/stage-0-baseline` branch.
 - The first Stage 2 slice provides inventory snapshots, item classification, equipment recommendations, survival assessment, and optional common-food hotbar eating. Actual armor equipping, moving items from the main inventory, and inventory sorting remain future work.
+- Stage 3 provides bounded persistent owner-approved memory with secret filtering.
+- The first Stage 4 slice provides read-only recipe planning and block/task tool recommendations. Craft execution and rare-ingredient approval remain future work.
 - See `HELP_MODE.md` for current commands, configuration, and limitations.
 
 ## Definition of done
