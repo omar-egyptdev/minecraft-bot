@@ -61,7 +61,7 @@ test('unknown items are not activated and absent items are rejected', () => {
 
 test('rare combat weapons and projectiles remain disabled in Help Mode', () => {
     for (const name of ['diamond_sword', 'ender_pearl']) {
-        const result = assessItemUse(name, snapshot([item(name)]));
+        const result = assessItemUse(name, snapshot([{ name, count: 1, slot: 36 }]));
         assert.equal(result.recommendation, 'disabled_in_help_mode');
         assert.equal(result.requiresApproval, true);
     }
