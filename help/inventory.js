@@ -119,7 +119,7 @@ function createInventorySnapshot(bot) {
         ? bot.inventory.slots
         : null;
     if (!slots) {
-        return { available: false, itemStacks: 0, totalItems: 0, items: [], categories: {}, recommendations: null };
+        return { available: false, itemStacks: 0, totalItems: 0, emptySlots: null, inventorySlots: 0, items: [], categories: {}, recommendations: null };
     }
 
     const items = [];
@@ -150,6 +150,8 @@ function createInventorySnapshot(bot) {
         available: true,
         itemStacks: items.length,
         totalItems,
+        emptySlots: slots.slice(5).filter(item => !item).length,
+        inventorySlots: slots.length - 5,
         items,
         categories,
         recommendations: recommendEquipment(items)
