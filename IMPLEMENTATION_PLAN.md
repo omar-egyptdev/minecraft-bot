@@ -87,7 +87,7 @@
 - Ordinary food may be automated when explicitly enabled.
 - Equipping and other changes require an owner request or approval.
 - Crafting/navigation require an owner request.
-- Rare consumables, dropping items, chest transfers are implemented with exact item/count requests, protected-category refusal, explicit approval, separate execution, and inventory postcondition verification; item disposal and navigation remain pending.nd building require explicit approval.
+- Rare consumables, dropping items, chest transfers are implemented with exact item/count requests, protected-category refusal, explicit approval, separate execution, and inventory postcondition verification; item disposal implemented as an exact-count, approval-gated task with protected-category refusals and inventory verification; owner-follow has a conservative hazard-aware direct-movement fallback, while pathfinder integration remains pending.nd navigation remain pending.nd building require explicit approval.
 - Help Mode must never attack players or mobs.
 - Fight Mode remains the only mode allowed to run the existing autonomous combat loop.
 - Emergency stop cancels Help Mode work and releases movement controls.
