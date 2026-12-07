@@ -1745,6 +1745,18 @@ async function callCloudflareAI(messages, includeTools = true, tools = AI_TOOLS)
 }
 
 
+function isExplicitTaskApproval(message, taskId) {
+    const content = String(message || '').trim();
+    if (/\b(?:don't|do not|dont|never)\s+approve\b/i.test(content)) return false;
+    return /\bapprove\b/i.test(content) && (content.match(/\d+/g) || []).includes(String(taskId));
+}
+
+function isExplicitTaskCancellation(message, taskId) {
+    const content = String(message || '').trim();
+    if (/\b(?:don't|do not|dont|never)\s+(?:cancel|stop)\b/i.test(content)) return false;
+    return /\b(?:cancel|stop)\b/i.test(content) && (content.match(/\d+/g) || []).includes(String(taskId));
+}
+
 function isExplicitMemoryRequest(message) {
     const content = String(message || '').trim();
     if (/\b(?:don't|do not|dont|never)\s+(?:remember|save|store)\b/i.test(content)) return false;
@@ -1805,10 +1817,14 @@ async function executeAiTool(name, args = {}, fromOwner = true, ownerMessage = n
             return { tasks: helpMode.queue.list({ includeTerminal: false }) };
 
         case 'approve_task':
-            return fromOwner ? helpMode.approveTask(args.task_id) : { ok: false, reason: 'Only the owner can approve tasks.' };
+            return fromOwner && isExplicitTaskApproval(ownerMessage, args.task_id)
+                ? helpMode.approveTask(args.task_id)
+                : { ok: false, reason: 'An explicit owner approval naming this task is required.' };
 
         case 'cancel_task':
-            return fromOwner ? helpMode.cancelTask(args.task_id, 'Cancelled by owner.') : { ok: false, reason: 'Only the owner can cancel tasks.' };
+            return fromOwner && isExplicitTaskCancellation(ownerMessage, args.task_id)
+                ? helpMode.cancelTask(args.task_id, 'Cancelled by owner.')
+                : { ok: false, reason: 'An explicit owner cancellation naming this task is required.' };
 
         case 'recall_memory':
             return { records: helpMemory.recent(args.limit || 10) };
