@@ -62,7 +62,7 @@ test('crafting plan reports missing ingredients when recipe exists', () => {
 });
 
 
-const { executeCrafting, isExplicitCraftRequest } = require('../help/crafting');
+const { executeCrafting, isExplicitCraftRequest, inspectRecipeInputs } = require('../help/crafting');
 
 function executableBot(options = {}) {
     const recipe = options.recipe || {
@@ -167,4 +167,18 @@ test('craft request validator requires an explicit request for the exact item', 
     assert.equal(isExplicitCraftRequest('how do I craft sticks?', 'sticks'), false);
     assert.equal(isExplicitCraftRequest('do not craft sticks', 'sticks'), false);
     assert.equal(isExplicitCraftRequest('craft a diamond pickaxe', 'stick'), false);
+});
+
+test('craft ingredient inspection also protects rare material variants', () => {
+    const recipe = {
+        result: { id: 2, count: 1 },
+        delta: [{ id: 6, count: -1 }, { id: 2, count: 1 }]
+    };
+    const bot = executableBot({ recipe });
+    bot.registry.items[6] = { id: 6, name: 'diamond_ore' };
+    bot.registry.itemsByName.diamond_ore = { id: 6, name: 'diamond_ore' };
+    const result = inspectRecipeInputs(bot, recipe);
+    assert.equal(result.safe, false);
+    assert.equal(result.requiresApproval, true);
+    assert.equal(result.protectedItems[0].name, 'diamond_ore');
 });
