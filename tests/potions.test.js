@@ -62,6 +62,18 @@ test('potion use allows only recognized drinkable beneficial potion identifiers'
     assert.equal(unknown.allowed, false);
 });
 
+test('potion use refuses unrecognized custom effects even on an allowlisted base potion', () => {
+    const result = inspectPotionForUse({
+        name: 'potion',
+        potionData: {
+            potion: 'minecraft:healing',
+            custom_potion_effects: [{ id: 2, amplifier: 1, duration: 1200 }]
+        }
+    });
+    assert.equal(result.allowed, false);
+    assert.match(result.reason, /unknown or non-allowlisted/);
+});
+
 test('approved potion consumption verifies the inventory decrease', async () => {
     const slots = Array(46).fill(null);
     slots[12] = { name: 'potion', type:  potionType(), count: 1, nbt: { potion: 'minecraft:healing' } };
