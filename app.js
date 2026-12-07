@@ -1004,6 +1004,10 @@ async function autonomousTick() {
             stopAutonomousMovement();
             return;
         }
+        if (followOwner) {
+            runFollowOwner();
+            return;
+        }
         stopAutonomousMovement();
         return;
     }
@@ -1079,8 +1083,38 @@ function runFollowOwner() {
         return;
     }
 
-    if (distance > 32) {
+    const maxDistance = currentMode === 'help' ? 20 : 32;
+    if (distance > maxDistance) {
         stopAutonomousMovement();
+        return;
+    }
+
+    if (currentMode === 'help') {
+        // Help Mode uses a deliberately conservative local movement fallback:
+        // never sprint, never bridge gaps, and stop if the next step or its footing is unknown.
+        if (typeof bot.blockAt !== 'function' || !bot.entity.position) {
+            stopAutonomousMovement();
+            return;
+        }
+        const dx = owner.entity.position.x - bot.entity.position.x;
+        const dz = owner.entity.position.z - bot.entity.position.z;
+        const length = Math.hypot(dx, dz) || 1;
+        const next = bot.entity.position.offset((dx / length) * 0.65, 0, (dz / length) * 0.65);
+        const feet = bot.blockAt(next);
+        const head = bot.blockAt(next.offset(0, 1, 0));
+        const floor = bot.blockAt(next.offset(0, -1, 0));
+        const safeEmpty = block => block && (block.name === 'air' || block.name === 'cave_air' ||
+            block.name === 'void_air' || block.boundingBox === 'empty');
+        const safeFloor = block => block && block.boundingBox === 'block' &&
+            !/(?:lava|fire|cactus|magma|campfire|powder_snow)/.test(block.name || '');
+        if (!safeEmpty(feet) || !safeEmpty(head) || !safeFloor(floor)) {
+            stopAutonomousMovement();
+            return;
+        }
+        faceEntity(owner.entity);
+        setControl('sprint', false);
+        setControl('jump', false);
+        setControl('forward', true);
         return;
     }
 
@@ -2768,9 +2802,10 @@ function sendCommand(command) {
     if (normalized === 'stop' || normalized === 'pause') return activateEmergencyStop('Console command');
     if (normalized === 'resume') return deactivateEmergencyStop('Console command');
     if (normalized === 'follow') {
-        if (currentMode === 'help') return log('[MODE] Owner-follow navigation is not enabled in Help Mode yet.');
         followOwner = true;
-        log(`[BOT] Following ${CONFIG.owner} when visible.`);
+        log(currentMode === 'help'
+            ? `[HELP] Conservative owner-follow enabled for ${CONFIG.owner}; stops at unknown footing, hazards, or beyond 20 blocks.`
+            : `[BOT] Following ${CONFIG.owner} when visible.`);
         return;
     }
     if (normalized === 'stay' || normalized === 'unfollow') {
