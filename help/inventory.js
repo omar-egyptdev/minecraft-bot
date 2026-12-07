@@ -40,7 +40,7 @@ const ARMOR_ROLES = Object.freeze({
 });
 
 const EQUIPMENT_ROLES = Object.freeze([
-    'head', 'torso', 'legs', 'feet', 'sword', 'pickaxe', 'axe', 'shovel', 'bow', 'shield'
+    'head', 'torso', 'legs', 'feet', 'sword', 'pickaxe', 'axe', 'shovel', 'hoe', 'bow', 'shield'
 ]);
 
 function normalizeItemName(item) {
@@ -81,7 +81,7 @@ function equipmentRole(item) {
     for (const [suffix, role] of Object.entries(ARMOR_ROLES)) {
         if (name.endsWith('_' + suffix) || name === suffix) return role;
     }
-    for (const role of ['sword', 'pickaxe', 'axe', 'shovel', 'bow', 'shield']) {
+    for (const role of ['sword', 'pickaxe', 'axe', 'shovel', 'hoe', 'bow', 'shield']) {
         if (name.endsWith('_' + role) || name === role) return role;
     }
     return null;
