@@ -118,7 +118,7 @@ class MemoryStore {
     recent(limit = 10) {
         const count = Number.isInteger(limit) ? Math.max(0, Math.min(50, limit)) : 10;
         if (count === 0) return [];
-        return this.records.slice(-count).map(record => ({
+        return this.records.slice(-count).reverse().map(record => ({
             ...record,
             metadata: { ...record.metadata }
         }));
