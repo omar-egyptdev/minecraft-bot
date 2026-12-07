@@ -7,13 +7,10 @@ const DESTINATION_BY_ROLE = Object.freeze({
     torso: 'torso',
     legs: 'legs',
     feet: 'feet',
-    sword: 'hand',
     pickaxe: 'hand',
     axe: 'hand',
     shovel: 'hand',
     hoe: 'hand',
-    bow: 'hand',
-    shield: 'hand'
 });
 
 function isExplicitEquipRequest(message) {
