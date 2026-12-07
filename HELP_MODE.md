@@ -11,6 +11,8 @@ Help Mode is a separate behavior profile inside the existing bot. Fight Mode rem
 | `/inventory` | Print inventory, item categories, and protected valuables |
 | `/gear` | Recommend available armor and tools without equipping anything |
 | `/survival` | Print health, hunger, food, and rare-healing assessment |
+| `/memory` | Show recent persistent owner-approved notes |
+| `/remember <text>` | Save an owner-approved note while in Help Mode |
 | `/help stop` | Emergency-stop Help Mode work and movement |
 | `/help resume` | Resume after an emergency stop |
 
@@ -24,6 +26,7 @@ The owner can also send `mode help`, `mode fight`, `inventory`, or `survival` in
 - Hunger is monitored. When enabled, Help Mode may eat common food found in the hotbar.
 - Golden apples and enchanted golden apples are treated as protected/rare items and are never automatically consumed by Help Mode.
 - Common food in the main inventory is reported but is not moved into the hotbar automatically.
+- Persistent memory is stored as bounded JSONL in `memory/help-memory.jsonl`; only explicit owner requests create notes, and obvious credentials/secrets are rejected.
 - Crafting, building, chest transfers, dropping items, and navigation are not enabled yet.
 - The emergency stop cancels queued Help Mode tasks and releases movement controls.
 
