@@ -164,6 +164,26 @@ test('inventory consolidation merges only matching ordinary stacks and preserves
     assert.equal(slots[10].count + slots[11].count, 70);
 });
 
+test('sort command consolidates stacks even when their category order is already correct', async () => {
+    const { sortInventorySafely } = require('../help/organization');
+    const slots = Array(46).fill(null);
+    slots[10] = { name: 'stone', type: 1, metadata: 0, count: 60, stackSize: 64 };
+    slots[11] = { name: 'stone', type: 1, metadata: 0, count: 10, stackSize: 64 };
+    const bot = {
+        inventory: { slots },
+        async transfer(options) {
+            slots[10].count += options.count;
+            slots[11].count -= options.count;
+        }
+    };
+    const result = await sortInventorySafely(bot);
+    assert.equal(result.ok, true);
+    assert.equal(result.moved, 0);
+    assert.equal(result.consolidation.merged, 4);
+    assert.equal(slots[10].count, 64);
+    assert.equal(slots[11].count, 6);
+});
+
 test('inventory sorting refuses to mutate a full inventory without an empty swap buffer', async () => {
     const { sortInventorySafely } = require('../help/organization');
     const slots = Array(46).fill(null);
