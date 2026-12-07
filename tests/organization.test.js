@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { planInventoryOrganization } = require('../help/organization');
+const { planInventoryOrganization, moveCommonFoodToHotbar, isExplicitFoodOrganizationRequest } = require('../help/organization');
 
 test('organization plan groups items and identifies duplicates without changing inventory', () => {
     const result = planInventoryOrganization({
@@ -26,4 +26,54 @@ test('organization plan groups items and identifies duplicates without changing 
 
 test('organization plan handles unavailable inventory', () => {
     assert.equal(planInventoryOrganization({ available: false }).available, false);
+});
+
+
+test('owner-requested food organization moves one ordinary stack into an empty hotbar slot', async () => {
+    const slots = Array(46).fill(null);
+    slots[12] = { name: 'cooked_beef', type: 364, count: 5 };
+    const bot = {
+        inventory: { slots },
+        async moveSlotItem(source, destination) {
+            assert.equal(source, 12);
+            assert.equal(destination, 36);
+            slots[destination] = slots[source];
+            slots[source] = null;
+        }
+    };
+    const result = await moveCommonFoodToHotbar(bot);
+    assert.equal(result.ok, true);
+    assert.equal(result.verified, true);
+    assert.equal(slots[12], null);
+    assert.equal(slots[36].name, 'cooked_beef');
+    assert.equal(result.count, 5);
+});
+
+test('food organization refuses to swap into a full hotbar or move protected food', async () => {
+    const fullSlots = Array(46).fill({ name: 'stone', type: 1, count: 1 });
+    fullSlots[12] = { name: 'bread', type: 297, count: 2 };
+    let called = false;
+    const full = await moveCommonFoodToHotbar({
+        inventory: { slots: fullSlots },
+        async moveSlotItem() { called = true; }
+    });
+    assert.equal(full.ok, false);
+    assert.match(full.reason, /no empty slot/i);
+    assert.equal(called, false);
+
+    const protectedSlots = Array(46).fill(null);
+    protectedSlots[12] = { name: 'golden_apple', type: 322, count: 1 };
+    const protectedResult = await moveCommonFoodToHotbar({
+        inventory: { slots: protectedSlots },
+        async moveSlotItem() { called = true; }
+    });
+    assert.equal(protectedResult.ok, false);
+    assert.equal(called, false);
+});
+
+test('food organization requires explicit positive owner intent', () => {
+    assert.equal(isExplicitFoodOrganizationRequest('move food to the hotbar'), true);
+    assert.equal(isExplicitFoodOrganizationRequest('put my food in the hotbar'), true);
+    assert.equal(isExplicitFoodOrganizationRequest("don't move food to the hotbar"), false);
+    assert.equal(isExplicitFoodOrganizationRequest('show me my food'), false);
 });
