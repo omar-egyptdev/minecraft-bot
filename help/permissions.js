@@ -19,6 +19,7 @@ const ACTIONS = Object.freeze({
 const DEFAULT_POLICY = Object.freeze({
     autoEatCommonFood: true,
     allowOwnerRequestedEquipment: true,
+    allowOwnerRequestedOrganization: true,
     allowOwnerRequestedCrafting: true,
     allowOwnerRequestedNavigation: true
 });
@@ -62,7 +63,7 @@ function authorizeAction(action, context = {}, policy = {}) {
 
     const ownerRequestedRules = [
         [ACTIONS.EQUIP_ITEM, settings.allowOwnerRequestedEquipment],
-        [ACTIONS.ORGANIZE_INVENTORY, settings.allowOwnerRequestedEquipment],
+        [ACTIONS.ORGANIZE_INVENTORY, settings.allowOwnerRequestedOrganization],
         [ACTIONS.CRAFT_ITEM, settings.allowOwnerRequestedCrafting],
         [ACTIONS.NAVIGATE, settings.allowOwnerRequestedNavigation]
     ];
