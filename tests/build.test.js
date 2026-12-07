@@ -1,0 +1,54 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { Vec3 } = require('vec3');
+const { validateBuildEnvironment } = require('../help/build');
+
+function makeBot({ targetName = 'air', distance = 2, inventory = 2 } = {}) {
+    return {
+        entity: { position: new Vec3(0.5, 1, 0.5) },
+        inventory: { slots: [null, null, null, null, null, ...Array(36).fill(null), { name: 'stone', count: inventory }] },
+        registry: {
+            blocksByName: { stone: { id: 1 } },
+            itemsByName: { stone: { id: 1 } }
+        },
+        blockAt(position) {
+            if (position.x === 0 && position.y === 0 && position.z === 0) return { name: 'bedrock', boundingBox: 'block' };
+            return { name: targetName, boundingBox: targetName === 'air' ? 'empty' : 'block' };
+        },
+        placeBlock() {},
+        equip() {}
+    };
+}
+
+test('build preflight accepts only empty nearby targets with sufficient block stacks', () => {
+    const bot = makeBot();
+    const result = validateBuildEnvironment(bot, { blocks: [{ x: 1, y: 0, z: 0, name: 'stone' }] }, { x: 0, y: 0, z: 0 });
+    assert.equal(result.ok, true);
+    assert.equal(result.placements.length, 1);
+});
+
+test('build preflight refuses to overwrite a non-air target', () => {
+    const bot = makeBot({ targetName: 'chest' });
+    const result = validateBuildEnvironment(bot, { blocks: [{ x: 1, y: 0, z: 0, name: 'stone' }] }, { x: 0, y: 0, z: 0 });
+    assert.equal(result.ok, false);
+    assert.match(result.reason, /overwrite/);
+});
+
+test('build preflight refuses insufficient inventory and oversized batches', () => {
+    const bot = makeBot({ inventory: 0 });
+    const insufficient = validateBuildEnvironment(bot, { blocks: [{ x: 1, y: 0, z: 0, name: 'stone' }] }, { x: 0, y: 0, z: 0 });
+    assert.equal(insufficient.ok, false);
+    assert.match(insufficient.reason, /Not enough/);
+    const oversized = validateBuildEnvironment(makeBot(), { blocks: Array(17).fill({ x: 1, y: 0, z: 0, name: 'stone' }) }, { x: 0, y: 0, z: 0 });
+    assert.equal(oversized.ok, false);
+});
+
+test('build preflight refuses targets outside placement reach', () => {
+    const bot = makeBot();
+    bot.entity.position = new Vec3(0, 1, 0);
+    const result = validateBuildEnvironment(bot, { blocks: [{ x: 15, y: 0, z: 0, name: 'stone' }] }, { x: 0, y: 0, z: 0 });
+    assert.equal(result.ok, false);
+    assert.match(result.reason, /range/);
+});
