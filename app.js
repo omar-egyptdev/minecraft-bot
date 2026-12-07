@@ -1303,6 +1303,7 @@ function printTasks() {
 }
 
 function approveTaskFromCommand(command) {
+    if (currentMode !== 'help') return log('[TASK] Switch to Help Mode before approving tasks.');
     const id = Number(String(command).replace(/^\/?approve\s+/i, '').trim());
     if (!Number.isInteger(id) || id < 1) return log('[TASK] Usage: /approve <task-id>');
     const result = helpMode.approveTask(id);
@@ -1310,6 +1311,7 @@ function approveTaskFromCommand(command) {
 }
 
 function cancelTaskFromCommand(command) {
+    if (currentMode !== 'help') return log('[TASK] Switch to Help Mode before cancelling tasks.');
     const id = Number(String(command).replace(/^\/?cancel\s+/i, '').trim());
     if (!Number.isInteger(id) || id < 1) return log('[TASK] Usage: /cancel <task-id>');
     const result = helpMode.cancelTask(id, 'Cancelled by owner.');
@@ -1871,6 +1873,9 @@ function isExplicitMemoryRequest(message) {
 
 async function executeAiTool(name, args = {}, fromOwner = true, ownerMessage = null) {
     if (emergencyStopped) return { ok: false, message: 'Emergency stop is active. All autonomous actions are paused.' };
+    if (currentMode !== 'help' && ['approve_task', 'cancel_task'].includes(name)) {
+        return { ok: false, message: 'Task approval and cancellation are only available in Help Mode.' };
+    }
     if (currentMode !== 'help' && ['recall_memory', 'remember_note'].includes(name)) {
         return { ok: false, message: 'Persistent Help Mode memory is only available in Help Mode.' };
     }
