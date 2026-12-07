@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const app = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+const worldAwareness = fs.readFileSync(path.join(__dirname, '..', 'help', 'worldAwareness.js'), 'utf8');
 
 test('existing Fight Mode remains the startup default', () => {
     assert.match(app, /let currentMode = 'fight'/);
@@ -76,6 +77,6 @@ test('Help Mode exposes bounded nearby-world inspection', () => {
     assert.match(app, /name: 'inspect_surroundings'/);
     assert.match(app, /createWorldSnapshot\(bot, \{ maxDistance: args\.max_distance/);
     assert.match(app, /normalized === 'around'.*printAround/);
-    assert.match(app, /nearbyBlockGroups/);
-    assert.match(app, /not a full world map/);
+    assert.match(worldAwareness, /function nearbyBlockGroups/);
+    assert.match(worldAwareness, /not a full world map/);
 });
