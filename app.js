@@ -12,7 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const { createRequire } = require('module');
 const { uIOhook, UiohookKey } = require('uiohook-napi');
-const { createHelpMode, createInventorySnapshot, recommendEquipment, assessSurvival, MemoryStore, planCrafting, inspectCraftingApproval, recommendToolForBlock, recommendToolForTask, createWorldSnapshot, planInventoryOrganization, previewBlueprint, equipBestItem, isExplicitEquipRequest, recommendHelpEquipment, assessItemUse, executeCrafting, isExplicitCraftRequest, moveCommonFoodToHotbar, isExplicitFoodOrganizationRequest, sortInventorySafely, validateBuildEnvironment, placeBlueprintBatch, MAX_BUILD_PLACEMENTS, validateTransferRequest, executeChestTransfer, ACTIONS } = require('./help');
+const { createHelpMode, createInventorySnapshot, recommendEquipment, assessSurvival, MemoryStore, planCrafting, inspectCraftingApproval, recommendToolForBlock, recommendToolForTask, createWorldSnapshot, planInventoryOrganization, previewBlueprint, equipBestItem, isExplicitEquipRequest, recommendHelpEquipment, assessItemUse, executeCrafting, isExplicitCraftRequest, moveCommonFoodToHotbar, isExplicitFoodOrganizationRequest, sortInventorySafely, validateBuildEnvironment, placeBlueprintBatch, MAX_BUILD_PLACEMENTS, validateTransferRequest, executeChestTransfer, validateDisposalRequest, disposeInventoryItem, ACTIONS } = require('./help');
 
 // ============================================
 // CONFIGURATION (.env)
@@ -1304,6 +1304,19 @@ function executeFoodOrganizationTask() {
     });
 }
 
+function requestItemDisposalTask(itemName, count) {
+    if (currentMode !== 'help') return { ok: false, reason: 'Switch to Help Mode before requesting item disposal.' };
+    if (!spawned || !bot?.entity || !bot?.inventory) return { ok: false, reason: 'Bot is not connected.' };
+    if (helpMode.queue.list({ includeTerminal: false }).length) return { ok: false, reason: 'Another Help Mode task is pending; finish or cancel it first.' };
+    const request = validateDisposalRequest(itemName, count);
+    if (!request.ok) return request;
+    return helpMode.planTask({
+        action: ACTIONS.DROP_ITEM,
+        description: 'Discard exactly ' + count + ' ' + itemName + ' (explicit approval required)',
+        payload: request
+    }, { ownerRequested: true });
+}
+
 function requestChestTransferTask(direction, itemName, count) {
     if (currentMode !== 'help') return { ok: false, reason: 'Switch to Help Mode before transferring chest items.' };
     if (!spawned || !bot?.entity || !bot?.inventory) return { ok: false, reason: 'Bot is not connected.' };
@@ -1344,7 +1357,7 @@ async function runApprovedTask(taskId) {
     if (!spawned || !bot?.entity) return { ok: false, reason: 'Bot is not connected.' };
     const task = helpMode.queue.get(taskId);
     if (!task || task.state !== 'queued') return { ok: false, reason: 'Task must be approved and queued before it can run.' };
-    if (![ACTIONS.BUILD, ACTIONS.USE_RARE_ITEM, ACTIONS.TRANSFER_ITEMS].includes(task.type)) {
+    if (![ACTIONS.BUILD, ACTIONS.USE_RARE_ITEM, ACTIONS.TRANSFER_ITEMS, ACTIONS.DROP_ITEM].includes(task.type)) {
         return { ok: false, reason: 'No safe executor is registered for this approved task type yet.' };
     }
     return helpMode.executeNextTask({
@@ -1359,6 +1372,10 @@ async function runApprovedTask(taskId) {
         },
         [ACTIONS.TRANSFER_ITEMS]: async payload => {
             const result = await executeChestTransfer(bot, payload);
+            return { ...result, verified: result.verified === true };
+        },
+        [ACTIONS.DROP_ITEM]: async payload => {
+            const result = await disposeInventoryItem(bot, payload);
             return { ...result, verified: result.verified === true };
         }
     });
@@ -1644,6 +1661,22 @@ const AI_TOOLS = [
             name: 'plan_inventory_organization',
             description: 'Analyze the current inventory and suggest safe organization improvements without moving or dropping items.',
             parameters: { type: 'object', properties: {}, additionalProperties: false }
+        }
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'request_item_disposal',
+            description: 'Queue disposal of an exact item/count for explicit approval. Rare valuables, armor, tools, weapons, projectiles, and potions are blocked. Requires a separate run command after approval.',
+            parameters: {
+                type: 'object',
+                properties: {
+                    item_name: { type: 'string', minLength: 1, maxLength: 80 },
+                    count: { type: 'integer', minimum: 1, maximum: 64 }
+                },
+                required: ['item_name', 'count'],
+                additionalProperties: false
+            }
         }
     },
     {
@@ -2141,6 +2174,17 @@ async function executeAiTool(name, args = {}, fromOwner = true, ownerMessage = n
                 return { ok: false, reason: 'An explicit owner request to sort the inventory is required.' };
             }
             return executeSortTask();
+
+        case 'request_item_disposal': {
+            const ownerText = String(ownerMessage || '').toLowerCase();
+            const itemText = String(args.item_name || '').toLowerCase().replace(/_/g, ' ');
+            const numbers = ownerText.match(/\\d+/g) || [];
+            if (!fromOwner || !/\\b(?:discard|drop|throw away|dispose)\\b/.test(ownerText) ||
+                !ownerText.includes(itemText) || !numbers.includes(String(args.count))) {
+                return { ok: false, reason: 'The owner must explicitly name the discard action, exact item, and count.' };
+            }
+            return requestItemDisposalTask(args.item_name, args.count);
+        }
 
         case 'request_chest_transfer': {
             const ownerText = String(ownerMessage || '').toLowerCase();
@@ -2661,6 +2705,13 @@ function sendCommand(command) {
     if (normalized === 'sort') {
         if (currentMode !== 'help') return log('[INVENTORY] Switch to Help Mode before sorting inventory.');
         return executeSortTask().then(result => log(result.ok ? '[INVENTORY] ' + JSON.stringify(result.result || result) : '[INVENTORY] ' + result.reason));
+    }
+    if (normalized.startsWith('discard ')) {
+        const parts = normalized.slice(8).trim().split(/\\s+/);
+        const itemName = parts[0];
+        const count = Number(parts[1]);
+        const result = requestItemDisposalTask(itemName, count);
+        return log(result.ok ? '[DISCARD] Task #' + result.task.id + ' queued and awaiting approval. Approve it, then use /run ' + result.task.id + '.' : '[DISCARD] ' + result.reason);
     }
     if (normalized.startsWith('transfer ')) {
         const parts = normalized.slice(9).trim().split(/\\s+/);
