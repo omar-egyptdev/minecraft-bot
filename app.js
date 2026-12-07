@@ -12,7 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const { createRequire } = require('module');
 const { uIOhook, UiohookKey } = require('uiohook-napi');
-const { createHelpMode, createInventorySnapshot, recommendEquipment, assessSurvival, MemoryStore, planCrafting, inspectCraftingApproval, recommendToolForBlock, recommendToolForTask, createWorldSnapshot, planInventoryOrganization, previewBlueprint, equipBestItem, isExplicitEquipRequest, recommendHelpEquipment, assessItemUse, executeCrafting, isExplicitCraftRequest, moveCommonFoodToHotbar, isExplicitFoodOrganizationRequest, sortInventorySafely, validateBuildEnvironment, placeBlueprintBatch, MAX_BUILD_PLACEMENTS, validateTransferRequest, executeChestTransfer, validateDisposalRequest, disposeInventoryItem, ACTIONS } = require('./help');
+const { createHelpMode, createInventorySnapshot, recommendEquipment, assessSurvival, MemoryStore, planCrafting, inspectCraftingApproval, recommendToolForBlock, recommendToolForTask, createWorldSnapshot, planInventoryOrganization, previewBlueprint, equipBestItem, isExplicitEquipRequest, recommendHelpEquipment, assessItemUse, executeCrafting, isExplicitCraftRequest, moveCommonFoodToHotbar, isExplicitFoodOrganizationRequest, sortInventorySafely, validateBuildEnvironment, placeBlueprintBatch, MAX_BUILD_PLACEMENTS, validateTransferRequest, executeChestTransfer, validateDisposalRequest, disposeInventoryItem, inspectPotionForUse, useApprovedPotion, ACTIONS } = require('./help');
 
 // ============================================
 // CONFIGURATION (.env)
@@ -1340,6 +1340,23 @@ function executeFoodOrganizationTask() {
     });
 }
 
+function requestPotionUseTask(slot) {
+    if (currentMode !== 'help') return { ok: false, reason: 'Switch to Help Mode before requesting potion use.' };
+    if (!spawned || !bot?.entity || !bot?.inventory?.slots) return { ok: false, reason: 'Bot is not connected.' };
+    if (helpMode.queue.list({ includeTerminal: false }).length) return { ok: false, reason: 'Another Help Mode task is pending; finish or cancel it first.' };
+    if (!Number.isInteger(slot) || slot < 9 || slot > 44) return { ok: false, reason: 'Specify an inventory slot from 9 to 44.' };
+    const item = bot.inventory.slots[slot];
+    const assessment = inspectPotionForUse(item && {
+        name: item.name, nbt: item.nbt, components: item.components, potionData: item.potionData
+    });
+    if (!assessment.allowed) return { ok: false, reason: assessment.reason };
+    return helpMode.planTask({
+        action: ACTIONS.USE_RARE_ITEM,
+        description: 'Drink recognized ' + assessment.potion + ' potion from slot ' + slot,
+        payload: { kind: 'potion', slot, potion: assessment.potion }
+    }, { ownerRequested: true });
+}
+
 function requestItemDisposalTask(itemName, count) {
     if (currentMode !== 'help') return { ok: false, reason: 'Switch to Help Mode before requesting item disposal.' };
     if (!spawned || !bot?.entity || !bot?.inventory) return { ok: false, reason: 'Bot is not connected.' };
@@ -1409,9 +1426,15 @@ async function runApprovedTask(taskId) {
             return { ...result, verified: result.verified === true };
         },
         [ACTIONS.USE_RARE_ITEM]: async payload => {
-            if (payload.kind !== 'craft') return { ok: false, verified: false, reason: 'Unsupported rare-item task.' };
-            const result = await executeCrafting(bot, payload.itemName, payload.count, { allowProtectedIngredients: true });
-            return { ...result, verified: result.verified === true };
+            if (payload.kind === 'craft') {
+                const result = await executeCrafting(bot, payload.itemName, payload.count, { allowProtectedIngredients: true });
+                return { ...result, verified: result.verified === true };
+            }
+            if (payload.kind === 'potion') {
+                const result = await useApprovedPotion(bot, payload.slot, payload.potion);
+                return { ...result, verified: result.verified === true };
+            }
+            return { ok: false, verified: false, reason: 'Unsupported rare-item task.' };
         },
         [ACTIONS.TRANSFER_ITEMS]: async payload => {
             const result = await executeChestTransfer(bot, payload);
@@ -1704,6 +1727,19 @@ const AI_TOOLS = [
             name: 'plan_inventory_organization',
             description: 'Analyze the current inventory and suggest safe organization improvements without moving or dropping items.',
             parameters: { type: 'object', properties: {}, additionalProperties: false }
+        }
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'request_potion_use',
+            description: 'Queue a recognized beneficial drinkable potion from an exact inventory slot. Splash/lingering potions, unknown effects, and non-allowlisted potions are refused. Requires explicit approval and a separate run command.',
+            parameters: {
+                type: 'object',
+                properties: { slot: { type: 'integer', minimum: 9, maximum: 44 } },
+                required: ['slot'],
+                additionalProperties: false
+            }
         }
     },
     {
@@ -2157,7 +2193,7 @@ async function executeAiTool(name, args = {}, fromOwner = true, ownerMessage = n
     if (currentMode !== 'help' && ['recall_memory', 'remember_note'].includes(name)) {
         return { ok: false, message: 'Persistent Help Mode memory is only available in Help Mode.' };
     }
-    if (currentMode === 'help' && !['get_game_state', 'get_inventory', 'recommend_equipment', 'assess_survival', 'recall_memory', 'remember_note', 'plan_crafting', 'craft_item', 'recommend_tool', 'inspect_surroundings', 'plan_inventory_organization', 'organize_food_hotbar', 'sort_inventory', 'request_item_disposal', 'request_chest_transfer', 'request_blueprint_build', 'run_approved_task', 'preview_blueprint', 'assess_item_use', 'list_tasks', 'approve_task', 'cancel_task', 'equip_best_item', 'follow_owner', 'stop_following_owner', 'look_at_player', 'send_owner_message'].includes(name)) {
+    if (currentMode === 'help' && !['get_game_state', 'get_inventory', 'recommend_equipment', 'assess_survival', 'recall_memory', 'remember_note', 'plan_crafting', 'craft_item', 'recommend_tool', 'inspect_surroundings', 'plan_inventory_organization', 'organize_food_hotbar', 'sort_inventory', 'request_potion_use', 'request_item_disposal', 'request_chest_transfer', 'request_blueprint_build', 'run_approved_task', 'preview_blueprint', 'assess_item_use', 'list_tasks', 'approve_task', 'cancel_task', 'equip_best_item', 'follow_owner', 'stop_following_owner', 'look_at_player', 'send_owner_message'].includes(name)) {
         return { ok: false, message: `${name} is not enabled in Help Mode yet. This action is blocked until its safe Help Mode handler is available.` };
     }
     if (!spawned || !bot.entity) return { ok: false, message: 'Bot is not connected.' };
@@ -2217,6 +2253,16 @@ async function executeAiTool(name, args = {}, fromOwner = true, ownerMessage = n
                 return { ok: false, reason: 'An explicit owner request to sort the inventory is required.' };
             }
             return executeSortTask();
+
+        case 'request_potion_use': {
+            const ownerText = String(ownerMessage || '').toLowerCase();
+            const numbers = ownerText.match(/\\d+/g) || [];
+            if (!fromOwner || !/\\b(?:drink|use)\\b/.test(ownerText) ||
+                !/\\bpotion\\b/.test(ownerText) || !numbers.includes(String(args.slot))) {
+                return { ok: false, reason: 'The owner must explicitly request drinking a potion and name its inventory slot.' };
+            }
+            return requestPotionUseTask(args.slot);
+        }
 
         case 'request_item_disposal': {
             const ownerText = String(ownerMessage || '').toLowerCase();
@@ -2759,6 +2805,11 @@ function sendCommand(command) {
     if (normalized === 'sort') {
         if (currentMode !== 'help') return log('[INVENTORY] Switch to Help Mode before sorting inventory.');
         return executeSortTask().then(result => log(result.ok ? '[INVENTORY] ' + JSON.stringify(result.result || result) : '[INVENTORY] ' + result.reason));
+    }
+    if (normalized.startsWith('drink ')) {
+        const slot = Number(normalized.slice(6).trim());
+        const result = requestPotionUseTask(slot);
+        return log(result.ok ? '[POTION] Task #' + result.task.id + ' queued and awaiting approval. Approve it, then use /run ' + result.task.id + '.' : '[POTION] ' + result.reason);
     }
     if (normalized.startsWith('discard ')) {
         const parts = normalized.slice(8).trim().split(/\s+/);
