@@ -37,6 +37,19 @@ test('potions are not used when effects cannot be determined', () => {
     assert.equal(result.actionsTaken, false);
 });
 
+test('potion advice reports extracted effect metadata but never marks it safe to use', () => {
+    const result = assessItemUse('potion', snapshot([{
+        name: 'potion',
+        count: 1,
+        slot: 36,
+        potionData: { potion: 'minecraft:healing' }
+    }]));
+    assert.equal(result.potionEffects.available, true);
+    assert.equal(result.potionEffects.potion, 'healing');
+    assert.equal(result.potionEffects.safeToUse, false);
+    assert.equal(result.requiresApproval, true);
+});
+
 test('blocks, combat items, and dangerous world-changing items remain blocked', () => {
     const block = assessItemUse('stone', snapshot([{ name: 'stone', count: 32, slot: 10 }]));
     const sword = assessItemUse('iron_sword', snapshot([{ name: 'iron_sword', count: 1, slot: 36 }]));
