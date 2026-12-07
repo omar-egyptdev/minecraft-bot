@@ -23,6 +23,26 @@ function containsSecret(value) {
     return SECRET_PATTERNS.some(pattern => pattern.test(value));
 }
 
+function sanitizeMetadata(metadata) {
+    if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) return {};
+    const clean = {};
+    if (typeof metadata.source === 'string') {
+        const source = cleanContent(metadata.source).slice(0, 40);
+        if (source && !containsSecret(source)) clean.source = source;
+    }
+    if (Array.isArray(metadata.tags)) {
+        clean.tags = metadata.tags
+            .filter(tag => typeof tag === 'string')
+            .map(tag => cleanContent(tag).slice(0, 32))
+            .filter(tag => tag && !containsSecret(tag))
+            .slice(0, 5);
+    }
+    if (typeof metadata.taskId === 'string' || Number.isSafeInteger(metadata.taskId)) {
+        clean.taskId = String(metadata.taskId).slice(0, 40);
+    }
+    return clean;
+}
+
 class MemoryStore {
     constructor(options = {}) {
         if (typeof options.filePath !== 'string' || !options.filePath.trim()) {
@@ -59,9 +79,7 @@ class MemoryStore {
                     type: record.type,
                     content: clean,
                     createdAt: Number.isFinite(record.createdAt) ? record.createdAt : Date.now(),
-                    metadata: record.metadata && typeof record.metadata === 'object' && !Array.isArray(record.metadata)
-                        ? { ...record.metadata }
-                        : {}
+                    metadata: sanitizeMetadata(record.metadata)
                 });
             } catch {
                 // Ignore malformed/truncated JSONL records and continue loading later lines.
@@ -83,9 +101,7 @@ class MemoryStore {
             type,
             content: clean,
             createdAt: Date.now(),
-            metadata: metadata && typeof metadata === 'object' && !Array.isArray(metadata)
-                ? { ...metadata }
-                : {}
+            metadata: sanitizeMetadata(metadata)
         };
         this.records.push(record);
         this.records = this.records.slice(-this.maxRecords);
@@ -101,6 +117,7 @@ class MemoryStore {
 
     recent(limit = 10) {
         const count = Number.isInteger(limit) ? Math.max(0, Math.min(50, limit)) : 10;
+        if (count === 0) return [];
         return this.records.slice(-count).map(record => ({
             ...record,
             metadata: { ...record.metadata }
