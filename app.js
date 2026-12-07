@@ -873,6 +873,10 @@ function leftClick() {
 }
 
 function rightClick() {
+    if (currentMode === 'help') {
+        log('[MODE] Generic held-item activation is disabled in Help Mode until item-specific handlers are available.');
+        return;
+    }
     if (!spawned || !bot.entity || emergencyStopped) return;
     try { bot.activateItem(); } catch (error) { log(`[CONTROL] Item use failed: ${error.message}`); }
 }
@@ -1507,9 +1511,10 @@ async function runAiRequest(reason, ownerMessage = null) {
         ];
 
         const fromOwner = Boolean(ownerMessage);
-        const toolList = fromOwner
-            ? AI_TOOLS
-            : AI_TOOLS.filter(tool => AUTONOMOUS_TOOL_NAMES.has(tool.function.name));
+        const helpAllowedTools = new Set(['get_game_state', 'look_at_player', 'send_owner_message']);
+        const toolList = currentMode === 'help'
+            ? AI_TOOLS.filter(tool => helpAllowedTools.has(tool.function.name))
+            : (fromOwner ? AI_TOOLS : AI_TOOLS.filter(tool => AUTONOMOUS_TOOL_NAMES.has(tool.function.name)));
 
         let assistantMessage = await callCloudflareAI(messages, true, toolList);
         let sentOwnerMessage = false;
@@ -1668,6 +1673,10 @@ function handleOwnerMessage(message) {
         return;
     }
     if (lower === 'follow me' || lower === 'follow') {
+        if (currentMode === 'help') {
+            sendOwnerMessage('Owner-follow navigation is not enabled in Help Mode yet.');
+            return;
+        }
         followOwner = true;
         sendOwnerMessage(`Following you, ${CONFIG.owner}.`);
         return;
@@ -1792,6 +1801,7 @@ function sendCommand(command) {
     if (normalized === 'stop' || normalized === 'pause') return activateEmergencyStop('Console command');
     if (normalized === 'resume') return deactivateEmergencyStop('Console command');
     if (normalized === 'follow') {
+        if (currentMode === 'help') return log('[MODE] Owner-follow navigation is not enabled in Help Mode yet.');
         followOwner = true;
         log(`[BOT] Following ${CONFIG.owner} when visible.`);
         return;
@@ -2241,7 +2251,7 @@ function startRuntimeLoops() {
     }
     if (AI_ENABLED && !aiInterval) {
         aiInterval = setInterval(() => {
-            if (emergencyStopped || controlMode || aiBusy || !spawned) return;
+            if (currentMode === 'help' || emergencyStopped || controlMode || aiBusy || !spawned) return;
             const inCombat = matchActive || revengeTarget || grudges.size > 0 || CONFIG.combatMode === 'always';
             if (!inCombat) return;
             // Avoid routine model calls when the area is empty. Combat itself stays local and fast.
