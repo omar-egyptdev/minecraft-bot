@@ -16,7 +16,7 @@ test('existing Fight Mode remains the startup default', () => {
 test('Help Mode blocks autonomous combat and direct attack actions', () => {
     assert.match(app, /if \(currentMode === 'help'\) \{[\s\S]{0,180}Attacking is disabled in Help Mode/);
     assert.match(app, /if \(currentMode === 'help'\) \{[\s\S]{0,220}stopAutonomousMovement\(\);\s*return;/);
-    assert.match(app, /currentMode === 'help' && !\['get_game_state', 'get_inventory', 'recommend_equipment', 'look_at_player', 'send_owner_message'\]/);
+    assert.match(app, /currentMode === 'help' && !\['get_game_state', 'get_inventory', 'recommend_equipment', 'assess_survival', 'look_at_player', 'send_owner_message'\]/);
 });
 
 test('Help Mode blocks unsupported pearls and generic held-item activation', () => {
