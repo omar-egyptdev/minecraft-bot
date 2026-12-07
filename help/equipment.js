@@ -16,6 +16,14 @@ const DESTINATION_BY_ROLE = Object.freeze({
     shield: 'hand'
 });
 
+function isExplicitEquipRequest(message) {
+    const content = String(message || '').trim();
+    if (/\b(?:don't|do not|dont|never)\s+(?:equip|wear|put on|switch to)\b/i.test(content)) return false;
+    return /^(?:please\s+)?(?:equip|wear|put on|switch to)\b/i.test(content) ||
+        /\b(?:can|could|would) you\s+(?:please\s+)?(?:equip|wear|put on|switch to)\b/i.test(content) ||
+        /\bI want you to\s+(?:equip|wear|put on|switch to)\b/i.test(content);
+}
+
 function findInventoryItemAt(bot, slot) {
     if (typeof bot?.inventory?.items === 'function') {
         const item = bot.inventory.items().find(entry => entry && entry.slot === slot);
@@ -88,4 +96,4 @@ async function equipBestItem(bot, role) {
     }
 }
 
-module.exports = { DESTINATION_BY_ROLE, equipBestItem, getEquippedItem };
+module.exports = { DESTINATION_BY_ROLE, equipBestItem, getEquippedItem, isExplicitEquipRequest };
