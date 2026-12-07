@@ -19,11 +19,14 @@ Help Mode is a separate behavior profile inside the existing bot. Fight Mode rem
 | `/tool task <text>` | Recommend a tool for a task |
 | `/around` | Inspect nearby entities, workstations, storage, ores, and hazards |
 | `/organize` | Suggest safe inventory organization without moving items |
+| `/sort` | Sort ordinary main-inventory stacks while leaving protected items, armor, and hotbar untouched |
+| `/transfer <deposit|withdraw> <item> <count>` | Queue an exact chest/barrel transfer for approval and separate execution |
+| `/discard <item> <count>` | Queue exact-count item disposal for approval and separate execution |
 | `/organize food` | Move one ordinary food stack to an empty hotbar slot after an explicit request |
 | `/tasks` | List active Help Mode tasks |
 | `/approve <task-id>` | Approve a pending task |
 | `/cancel <task-id>` | Cancel a task |
-| `/run <task-id>` | Execute an approved, queued build or rare-ingredient crafting task |
+| `/run <task-id>` | Execute an approved, queued build, rare craft, chest transfer, or disposal task |
 | `/memory` | Show recent persistent owner-approved notes |
 | `/remember <text>` | Save an owner-approved note while in Help Mode |
 | `/help stop` | Emergency-stop Help Mode work and movement |
@@ -41,6 +44,7 @@ The owner can also send mode help, mode fight, inventory, or survival in the con
 - Nearby-world inspection is a bounded local scan of visible entities and selected block groups, not a full map.
 - `/sort` sorts ordinary main-inventory stacks by category/name using an empty slot as a swap buffer. It never touches protected stacks, armor, or the hotbar, and refuses to start if it cannot safely buffer swaps.
 - `/transfer <deposit|withdraw> <item> <count>` queues an exact-item transfer with the nearest chest, trapped chest, or barrel. Protected valuables, gear, potions, and projectiles are refused. The task requires `/approve <task-id>` and a separate `/run <task-id>`; inventory count changes must verify exactly.
+- `/discard <item> <count>` queues exact-count disposal for approval and separate execution. Protected valuables, armor, tools, weapons, projectiles, and potions are blocked. The bot verifies the exact inventory decrease.
 - Inventory organization produces suggestions by default. /organize food is a separate owner-requested action that moves exactly one ordinary-food stack from the main inventory into an empty hotbar slot, never swaps with an occupied slot, never drops items, and verifies the resulting slots.
 - The AI can validate and preview a blueprint of up to 256 safe blocks. Actual building is restricted to batches of 1–16 blocks, queued for explicit approval, then separately triggered with `/run <task-id>`. Preflight refuses non-air target blocks, unknown registry entries, insufficient block stacks, targets outside 4.5-block reach, and missing placement support. Each placement is verified; a failed batch stops immediately and already placed blocks are not rolled back.
 - Hunger is monitored. When enabled, Help Mode may eat common food found in the hotbar.
