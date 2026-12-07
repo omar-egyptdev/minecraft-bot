@@ -14,6 +14,7 @@ const { planTask, approveTask, cancelTask, executeNextTask } = require('./taskPl
 const { assessItemUse } = require('./itemAdvisor');
 const { inspectPotionEffects } = require('./potions');
 const { findNearbyContainer, validateTransferRequest, executeChestTransfer } = require('./storage');
+const { validateDisposalRequest, disposeInventoryItem } = require('./disposal');
 const { validateBuildEnvironment, placeBlueprintBatch, MAX_BUILD_PLACEMENTS } = require('./build');
 const { equipBestItem, DESTINATION_BY_ROLE, isExplicitEquipRequest, recommendHelpEquipment } = require('./equipment');
 
@@ -64,6 +65,8 @@ module.exports = {
     findNearbyContainer,
     validateTransferRequest,
     executeChestTransfer,
+    validateDisposalRequest,
+    disposeInventoryItem,
     validateBuildEnvironment,
     placeBlueprintBatch,
     MAX_BUILD_PLACEMENTS,
