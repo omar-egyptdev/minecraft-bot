@@ -4,6 +4,10 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { findSafePath } = require('../help/navigation');
 
+class Vector {
+    constructor(x, y, z) { this.x = x; this.y = y; this.z = z; }
+}
+
 function makeBot({ blocked = [], hazards = [], unknown = [] } = {}) {
     const set = (values, name, boundingBox) => new Map(values.map(([x, y, z]) =>
         [[x, y, z].join(','), { name, boundingBox }]));
@@ -13,7 +17,7 @@ function makeBot({ blocked = [], hazards = [], unknown = [] } = {}) {
         ...set(unknown, 'unknown', 'empty')
     ]);
     return {
-        entity: { position: { x: 0.5, y: 1, z: 0.5 } },
+        entity: { position: new Vector(0.5, 1, 0.5) },
         blockAt(position) {
             const key = [position.x, position.y, position.z].join(',');
             if (blocks.has(key)) return blocks.get(key);
