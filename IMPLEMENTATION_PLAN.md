@@ -101,6 +101,7 @@
 - The first Stage 5 slice provides bounded nearby entity/block/hazard observations. Navigation and pathfinding are still pending.
 - Stage 6 provides inventory organization suggestions, a bounded validated blueprint preview, and an explicit one-stack ordinary-food move into an empty hotbar slot with post-move verification. General sorting and block placement remain pending.
 - Stage 7 provides a permission-aware task planner, explicit owner approval/cancellation, serialized execution, and verified completion. Verified equipment, safe crafting, and ordinary-food organization handlers are connected; navigation and building handlers remain pending.
+- Stage 8 automated validation currently passes 92 tests, dependency installation (`npm ci`), and JavaScript syntax checks in GitHub Actions. No live Minecraft-server test has been performed.
 - See `HELP_MODE.md` for current commands, configuration, and limitations.
 
 ## Definition of done
