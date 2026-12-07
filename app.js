@@ -12,7 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const { createRequire } = require('module');
 const { uIOhook, UiohookKey } = require('uiohook-napi');
-const { createHelpMode, createInventorySnapshot, recommendEquipment, assessSurvival, MemoryStore, planCrafting, recommendToolForBlock, recommendToolForTask, createWorldSnapshot, planInventoryOrganization, previewBlueprint } = require('./help');
+const { createHelpMode, createInventorySnapshot, recommendEquipment, assessSurvival, MemoryStore, planCrafting, recommendToolForBlock, recommendToolForTask, createWorldSnapshot, planInventoryOrganization, previewBlueprint, equipBestItem, ACTIONS } = require('./help');
 
 // ============================================
 // CONFIGURATION (.env)
@@ -1230,6 +1230,30 @@ function printToolAdvice(kind, value) {
     console.log('=================================');
 }
 
+async function executeEquipTask(role) {
+    if (currentMode !== 'help') return { ok: false, reason: 'Switch to Help Mode before equipping gear.' };
+    if (!spawned || !bot || !bot.entity) return { ok: false, reason: 'Bot is not connected.' };
+    if (helpMode.queue.list({ includeTerminal: false }).length) {
+        return { ok: false, reason: 'Another Help Mode task is pending; finish or cancel it first.' };
+    }
+    const authorization = helpMode.authorize(ACTIONS.EQUIP_ITEM, { ownerRequested: true });
+    if (!authorization.allowed) return { ok: false, reason: authorization.reason };
+
+    const planned = helpMode.planTask({
+        action: ACTIONS.EQUIP_ITEM,
+        description: 'Equip best available item for ' + role,
+        payload: { role }
+    }, { ownerRequested: true });
+    if (!planned.ok) return planned;
+
+    return helpMode.executeNextTask({
+        [ACTIONS.EQUIP_ITEM]: async payload => {
+            const result = await equipBestItem(bot, payload.role);
+            return { ...result, verified: result.verified === true };
+        }
+    });
+}
+
 function printTasks() {
     const tasks = helpMode.queue.list({ includeTerminal: false });
     console.log('\n========== HELP MODE TASKS ==========');
@@ -1509,6 +1533,21 @@ const AI_TOOLS = [
     {
         type: 'function',
         function: {
+            name: 'equip_best_item',
+            description: 'Equip the strongest available item for a role only when the owner explicitly requests equipping it. The action is verified after the equipment update.',
+            parameters: {
+                type: 'object',
+                properties: {
+                    role: { type: 'string', enum: ['head', 'torso', 'legs', 'feet', 'sword', 'pickaxe', 'axe', 'shovel', 'hoe', 'bow', 'shield'] }
+                },
+                required: ['role'],
+                additionalProperties: false
+            }
+        }
+    },
+    {
+        type: 'function',
+        function: {
             name: 'select_hotbar_slot',
             description: 'Select one of the nine Minecraft hotbar slots. Slot is 1 through 9, matching keyboard keys 1 through 9.',
             parameters: {
@@ -1745,6 +1784,12 @@ async function callCloudflareAI(messages, includeTools = true, tools = AI_TOOLS)
 }
 
 
+function isExplicitEquipRequest(message) {
+    const content = String(message || '').trim();
+    if (/\\b(?:don't|do not|dont|never)\\s+(?:equip|wear|put on|switch to)\\b/i.test(content)) return false;
+    return /\\b(?:equip|wear|put on|switch to)\\b/i.test(content);
+}
+
 function isExplicitTaskApproval(message, taskId) {
     const content = String(message || '').trim();
     if (/\b(?:don't|do not|dont|never)\s+approve\b/i.test(content)) return false;
@@ -1768,7 +1813,7 @@ async function executeAiTool(name, args = {}, fromOwner = true, ownerMessage = n
     if (currentMode !== 'help' && ['recall_memory', 'remember_note'].includes(name)) {
         return { ok: false, message: 'Persistent Help Mode memory is only available in Help Mode.' };
     }
-    if (currentMode === 'help' && !['get_game_state', 'get_inventory', 'recommend_equipment', 'assess_survival', 'recall_memory', 'remember_note', 'plan_crafting', 'recommend_tool', 'inspect_surroundings', 'plan_inventory_organization', 'preview_blueprint', 'list_tasks', 'approve_task', 'cancel_task', 'look_at_player', 'send_owner_message'].includes(name)) {
+    if (currentMode === 'help' && !['get_game_state', 'get_inventory', 'recommend_equipment', 'assess_survival', 'recall_memory', 'remember_note', 'plan_crafting', 'recommend_tool', 'inspect_surroundings', 'plan_inventory_organization', 'preview_blueprint', 'list_tasks', 'approve_task', 'cancel_task', 'equip_best_item', 'look_at_player', 'send_owner_message'].includes(name)) {
         return { ok: false, message: `${name} is not enabled in Help Mode yet. This action is blocked until its safe Help Mode handler is available.` };
     }
     if (!spawned || !bot.entity) return { ok: false, message: 'Bot is not connected.' };
@@ -1825,6 +1870,12 @@ async function executeAiTool(name, args = {}, fromOwner = true, ownerMessage = n
             return fromOwner && isExplicitTaskCancellation(ownerMessage, args.task_id)
                 ? helpMode.cancelTask(args.task_id, 'Cancelled by owner.')
                 : { ok: false, reason: 'An explicit owner cancellation naming this task is required.' };
+
+        case 'equip_best_item':
+            if (!fromOwner || !isExplicitEquipRequest(ownerMessage)) {
+                return { ok: false, reason: 'An explicit owner request to equip an item is required.' };
+            }
+            return executeEquipTask(args.role);
 
         case 'recall_memory':
             return { records: helpMemory.recent(args.limit || 10) };
@@ -1926,7 +1977,7 @@ async function runAiRequest(reason, ownerMessage = null) {
         ];
 
         const fromOwner = Boolean(ownerMessage);
-        const helpAllowedTools = new Set(['get_game_state', 'get_inventory', 'recommend_equipment', 'assess_survival', 'recall_memory', 'remember_note', 'plan_crafting', 'recommend_tool', 'inspect_surroundings', 'plan_inventory_organization', 'preview_blueprint', 'list_tasks', 'approve_task', 'cancel_task', 'look_at_player', 'send_owner_message']);
+        const helpAllowedTools = new Set(['get_game_state', 'get_inventory', 'recommend_equipment', 'assess_survival', 'recall_memory', 'remember_note', 'plan_crafting', 'recommend_tool', 'inspect_surroundings', 'plan_inventory_organization', 'preview_blueprint', 'list_tasks', 'approve_task', 'cancel_task', 'equip_best_item', 'look_at_player', 'send_owner_message']);
         const toolList = currentMode === 'help'
             ? AI_TOOLS.filter(tool => helpAllowedTools.has(tool.function.name))
             : (fromOwner
@@ -2230,6 +2281,7 @@ function printHelp() {
 /tasks               List active Help Mode tasks
 /approve <task-id>   Approve a pending task
 /cancel <task-id>    Cancel a task
+/equip <role>        Equip the best available item for a role
 /memory              Show recent persistent Help Mode notes
 /remember <text>     Save an owner-approved note in Help Mode
 /control             Enable keyboard control mode
@@ -2287,6 +2339,10 @@ function sendCommand(command) {
     if (normalized === 'tasks') return printTasks();
     if (normalized.startsWith('approve ')) return approveTaskFromCommand(value);
     if (normalized.startsWith('cancel ')) return cancelTaskFromCommand(value);
+    if (normalized.startsWith('equip ')) {
+        const role = normalized.slice('equip '.length).trim();
+        return executeEquipTask(role).then(result => log(result.ok ? '[EQUIP] ' + JSON.stringify(result.result || result) : '[EQUIP] ' + result.reason));
+    }
     if (normalized.startsWith('recipe ')) {
         const parts = value.replace(/^\/?recipe\s+/i, '').trim().split(/\s+/);
         const count = /^\d+$/.test(parts[parts.length - 1]) ? Number(parts.pop()) : 1;
