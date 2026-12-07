@@ -26,6 +26,21 @@ test('disposal verifies exact inventory decrease', async () => {
     assert.equal(slots[9].count, 5);
 });
 
+test('disposal refuses NBT-bearing stacks without exact metadata support', async () => {
+    const slots = Array(46).fill(null);
+    slots[9] = { name: 'stone', type: 1, count: 2, nbt: { custom: true } };
+    let tossed = false;
+    const bot = {
+        inventory: { slots },
+        registry: { itemsByName: { stone: { id: 1 } } },
+        async toss() { tossed = true; }
+    };
+    const result = await disposeInventoryItem(bot, { itemName: 'stone', count: 1 });
+    assert.equal(result.ok, false);
+    assert.match(result.reason, /NBT\/component-bearing/);
+    assert.equal(tossed, false);
+});
+
 test('disposal refuses protected item before calling toss', async () => {
     let tossed = false;
     const bot = {
