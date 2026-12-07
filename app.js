@@ -1638,6 +1638,14 @@ function handleOwnerMessage(message) {
     log(`[OWNER] ${content}`);
 
     const lower = content.toLowerCase();
+    if (lower === 'help stop') {
+        activateEmergencyStop('Owner requested Help Mode stop');
+        return;
+    }
+    if (lower === 'help resume') {
+        deactivateEmergencyStop('Owner requested Help Mode resume');
+        return;
+    }
     if (lower === 'mode help' || lower === 'help mode') {
         switchBotMode('help', 'Owner chat');
         sendOwnerMessage('Help Mode enabled. Combat actions are disabled.');
@@ -1794,6 +1802,8 @@ function sendCommand(command) {
     }
 
     if (normalized === 'status') return printStatus();
+    if (normalized === 'help stop') return activateEmergencyStop('Help Mode stop command');
+    if (normalized === 'help resume') return deactivateEmergencyStop('Help Mode resume command');
     if (normalized === 'mode help') return switchBotMode('help', 'Console command');
     if (normalized === 'mode fight') return switchBotMode('fight', 'Console command');
     if (normalized === 'control') return enableControlMode();
