@@ -43,7 +43,7 @@ The owner can also send mode help, mode fight, inventory, or survival in the con
 - Hunger is monitored. When enabled, Help Mode may eat common food found in the hotbar.
 - Golden apples and enchanted golden apples are protected/rare items and are never automatically consumed by Help Mode.
 - Potions with unknown effects, combat weapons/projectiles, dangerous buckets, and unapproved block placement are not activated by Help Mode.
-- Item advice distinguishes ordinary food, rare/protected items, equipment, potions, blocks, combat items, and hazardous items. It is advisory only; unknown potions and world-changing items are not activated.
+- Item advice distinguishes ordinary food, rare/protected items, equipment, potions, blocks, combat items, and hazardous items. Potion advice now inspects exposed legacy NBT / modern component metadata and reports recognized potion identifiers or custom effect IDs; it does not translate unknown numeric effect IDs, infer server behavior, drink, or throw potions. Missing or partial metadata remains unknown and all potion use stays disabled.
 - Common food in the main inventory is not moved automatically; the owner must explicitly request /organize food or ask the bot to move ordinary food to the hotbar.
 - Persistent memory is stored as bounded JSONL in memory/help-memory.jsonl; only explicit owner requests create notes, and obvious credentials/secrets are rejected.
 - The task planner validates permissions, supports approval/cancellation, serializes execution, and requires a verified postcondition before marking a task complete. Verified executors are wired for equipment, safe crafting, and one-stack food organization; building and navigation handlers remain pending.
