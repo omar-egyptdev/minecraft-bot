@@ -142,6 +142,7 @@ test('inventory sorting orders ordinary stacks while leaving protected items unt
 test('inventory consolidation merges only matching ordinary stacks and preserves total count', async () => {
     const { consolidateInventoryStacks } = require('../help/organization');
     const slots = Array(46).fill(null);
+    slots[9] = { name: 'apple', type: 260, metadata: 0, count: 1, stackSize: 64 };
     slots[10] = { name: 'stone', type: 1, metadata: 0, count: 60, stackSize: 64 };
     slots[11] = { name: 'stone', type: 1, metadata: 0, count: 10, stackSize: 64 };
     const bot = {
