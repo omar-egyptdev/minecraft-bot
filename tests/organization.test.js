@@ -115,6 +115,41 @@ test('food organization never swaps occupied hotbar slots or moves protected foo
     assert.match(rareResult.reason, /ordinary food stack/i);
 });
 
+test('inventory sorting orders ordinary stacks while leaving protected items untouched', async () => {
+    const { sortInventorySafely, planInventorySorting } = require('../help/organization');
+    const slots = Array(46).fill(null);
+    slots[9] = { name: 'diamond', count: 1, type: 264 };
+    slots[10] = { name: 'stone', count: 8, type: 1 };
+    slots[11] = { name: 'apple', count: 3, type: 260 };
+    const bot = {
+        inventory: { slots },
+        async moveSlotItem(from, to) {
+            assert.equal(slots[to], null);
+            slots[to] = slots[from];
+            slots[from] = null;
+        }
+    };
+    const plan = planInventorySorting(require('../help/inventory').createInventorySnapshot(bot));
+    assert.equal(plan.sortable, true);
+    const result = await sortInventorySafely(bot);
+    assert.equal(result.ok, true);
+    assert.equal(slots[10].name, 'apple');
+    assert.equal(slots[11].name, 'stone');
+    assert.equal(slots[9].name, 'diamond');
+    assert.equal(result.protectedSlotsUnchanged, true);
+});
+
+test('inventory sorting refuses to mutate a full inventory without an empty swap buffer', async () => {
+    const { sortInventorySafely } = require('../help/organization');
+    const slots = Array(46).fill(null);
+    for (let slot = 9; slot <= 35; slot++) slots[slot] = { name: slot % 2 ? 'stone' : 'apple', count: 1 };
+    const before = slots.slice(9, 36).map(item => item.name);
+    const bot = { inventory: { slots }, async moveSlotItem() { throw new Error('should not move'); } };
+    const result = await sortInventorySafely(bot);
+    assert.equal(result.ok, false);
+    assert.deepEqual(slots.slice(9, 36).map(item => item.name), before);
+});
+
 test('food organization requires explicit owner intent', () => {
     assert.equal(isExplicitFoodOrganizationRequest('please move food to the hotbar'), true);
     assert.equal(isExplicitFoodOrganizationRequest("don't move food to the hotbar"), false);
