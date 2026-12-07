@@ -29,8 +29,6 @@ Help Mode is a separate behavior profile inside the existing bot. Fight Mode rem
 | `/run <task-id>` | Execute an approved, queued build, rare craft, chest transfer, or disposal task |
 | `/follow` | Enable conservative owner-follow movement in Help Mode |
 | `/stay` | Stop owner following |
-| `/follow` | Enable conservative owner-follow movement in Help Mode |
-| `/stay` | Stop owner following |
 | `/memory` | Show recent persistent owner-approved notes |
 | `/remember <text>` | Save an owner-approved note while in Help Mode |
 | `/help stop` | Emergency-stop Help Mode work and movement |
@@ -40,7 +38,7 @@ The owner can also send mode help, mode fight, inventory, or survival in the con
 
 ## Current behavior
 
-- Help Mode blocks autonomous combat, player chasing, ender pearls, and generic held-item activation. Explicit /follow tracks only the configured owner, stops at unknown/hazardous footing, never sprints, and pauses beyond 20 blocks. Explicit `/follow` tracks only the configured owner, stops at unknown/hazardous footing, never sprints, and pauses beyond 20 blocks.
+- Help Mode blocks autonomous combat, player chasing, ender pearls, and generic held-item activation. Explicit /follow tracks only the configured owner, stops at unknown/hazardous footing, never sprints, and pauses beyond 20 blocks.
 - Inventory inspection is read-only.
 - Equipment advice ranks available armor and non-combat tools by material tier. /equip <role> can equip the best available armor/tool after an explicit owner request and verifies the resulting equipment slot. Swords, bows, and shields remain Fight Mode equipment.
 - Recipe planning checks registry recipes, current ingredients, and nearby crafting-table requirements. /craft executes only after an explicit owner request, selects a recipe with verifiable ingredient metadata, blocks protected/rare ingredients by default, and verifies the inventory increase. If ingredient metadata is missing or unknown, crafting fails closed. Recipes that consume recognized protected/rare ingredients are queued for explicit approval and require a separate `/run <task-id>` action; missing or unknown ingredient metadata still cannot be approved around.
