@@ -37,11 +37,11 @@
 ### Stage 2 — Survival, inventory, and organization (implemented; live gameplay validation pending)
 - Inventory snapshots, item classification, equipment recommendations, and explicit verified equipment changes.
 - Survival assessment and optional common-food automation.
-- Read-only organization plan, one-stack ordinary-food hotbar move, and protected-stack-safe main-inventory sorting.
+- Read-only organization plan, one-stack ordinary-food hotbar move, protected-stack-safe main-inventory sorting, and exact-identity stack consolidation when the client range-transfer API is available.
 - Exact-count chest transfers through approval and separate execution.
 - Exact-count item disposal through approval and separate execution; protected items and dangerous categories are refused.
 
-### Stage 3 — Memory and item intelligence (implemented; potion use intentionally disabled)
+### Stage 3 — Memory and item intelligence (implemented; conservative approved potion use enabled)
 - Bounded JSONL owner-approved memory with malformed-record handling and secret filtering.
 - Item-specific safety advice.
 - Read-only potion metadata extraction from exposed NBT/components. A conservative beneficial drinkable-potion allowlist supports explicit approval and separate execution; splash/lingering and unknown effects remain blocked.
