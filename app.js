@@ -58,8 +58,9 @@ const protectedPlayers = new Set([
 const botHost = (process.env.BOT_HOST || 'theinsanestudio.progamer.me').trim();
 const isMineBerry = botHost.toLowerCase().includes('mineberry');
 
-// BOT_VERSION=auto lets mineflayer detect the server version by pinging it.
-const rawVersion = (process.env.BOT_VERSION || '26.3').trim();
+// BOT_VERSION=auto lets Mineflayer negotiate the server's advertised protocol.
+// Default to auto so the bot does not assume the server's maximum supported client version.
+const rawVersion = (process.env.BOT_VERSION || 'auto').trim();
 const botVersion = ['auto', 'detect', 'false'].includes(rawVersion.toLowerCase()) ? false : rawVersion;
 
 const CONFIG = {
@@ -273,12 +274,12 @@ function describeInstalledStack() {
 
         let knows = 'unknown';
         try {
-            const loaded = fromProtocol('minecraft-data')(CONFIG.version || '26.3');
+            const loaded = fromProtocol('minecraft-data')(CONFIG.version || '26.2');
             knows = loaded ? 'yes' : 'NO';
         } catch (error) {
             knows = `NO (${error.message})`;
         }
-        lines.push(`  knows Minecraft ${CONFIG.version || '26.3'} : ${knows}`);
+        lines.push(`  knows Minecraft ${CONFIG.version || '26.2 (diagnostic fallback)'} : ${knows}`);
 
         const stale = [];
         if (protocol && !/^@wp2508\//.test(protocol.pkg.name)) stale.push('minecraft-protocol');
@@ -377,9 +378,9 @@ function explainProtocolMismatch(error) {
         '        1) Look for the "Server reports" line near the top: BOT_VERSION must match one of the versions listed there.',
         '        2) A snapshot / release candidate, or a proxy in front of the server (Velocity, BungeeCord, ViaVersion, Geyser),',
         '           can speak a different protocol than the plain release. Use the exact version the server reports.',
-        '        3) 26.3 support in this fork is third-party and young. The most reliable fallback is to set the server to',
-        '           1.21.11 (officially supported by mineflayer) in your host panel and put the same value in BOT_VERSION.',
-        '        4) Or join the 26.3 server through ViaProxy with official mineflayer and BOT_VERSION=26.1.',
+        '        3) This project uses the @wp2508/mineflayer fork, whose package currently lists support through 26.3.',
+        '           If auto-detection is wrong, set BOT_VERSION to the exact server/proxy protocol version.',
+        '        4) ViaVersion/ViaBackwards only help if the matching plugins are installed and support both versions; verify in-game.
         '      Auto-reconnect turns off after a second identical failure.'
     ].join('\n'));
 }
@@ -1782,7 +1783,7 @@ function buildSystemPrompt() {
         : `The owner is ${CONFIG.owner}. A truce is active: never attack, target, chase, or harm the owner.`;
 
     return [
-        'You are the tactical companion AI inside a Minecraft Java 26.3 Mineflayer bot on a private server.',
+        'You are the tactical companion AI inside a Mineflayer bot connected to a Minecraft Java server. Use the active connection version; do not assume a fixed server version.',
         ownerRule,
         `Protected usernames: ${[...protectedPlayers].join(', ') || '(none)'}. Never attack or approach protected players as enemies.`,
         'Players who hit the bot, and whoever killed it (revenge target), are priority targets.',
@@ -1791,7 +1792,7 @@ function buildSystemPrompt() {
         'Ender pearls (throw_ender_pearl) can close the distance to a far-away opponent.',
         'You receive live structured game state including exact bot/owner positions, distances, health, hunger, and all 9 hotbar slots.',
         'Use the provided functions for in-game actions. Never invent an item or claim an action succeeded unless a tool result confirms it.',
-        'Minecraft 26.3 rules: hotbar slots are 1-9; use the current Minecraft combat, food, and item mechanics.',
+        'Use the active server's item, inventory, and combat mechanics. Do not assume newer-version items or mechanics exist unless present in live game state.',
         'Prefer a diamond sword, then iron, stone, gold, wooden sword. Do not waste food when health and hunger are healthy.',
         'You are autonomous: make sensible tactical decisions, but do not spam chat. Keep party-chat replies short and useful.',
         'Do not attack players simply because they are nearby. Only attack non-protected opponents when the game situation indicates combat.',
