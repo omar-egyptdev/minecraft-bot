@@ -27,7 +27,7 @@ Help Mode is a separate behavior profile inside the existing bot. Fight Mode rem
 | `/tasks` | List active Help Mode tasks |
 | `/approve <task-id>` | Approve a pending task |
 | `/cancel <task-id>` | Cancel a task |
-| `/run <task-id>` | Execute an approved, queued build, rare craft, chest transfer, or disposal task |
+| `/run <task-id>` | Execute an approved, queued build, rare craft, potion use, chest transfer, or disposal task |
 | `/follow` | Enable conservative owner-follow movement in Help Mode |
 | `/stay` | Stop owner following |
 | `/memory` | Show recent persistent owner-approved notes |
