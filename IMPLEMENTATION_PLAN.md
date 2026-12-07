@@ -58,7 +58,7 @@
 - Craft only requested items and verify inventory changes.
 - Recommend tools/resources without inventing unavailable recipes.
 
-### Stage 5 — World awareness and navigation
+### Stage 5 — World awareness and navigation (bounded nearby-world awareness implemented; navigation/pathfinding pending compatibility validation)
 - Build bounded, rate-limited nearby observations.
 - Distinguish players, mobs, blocks, hazards, and unknown information.
 - Verify pathfinder compatibility with this Mineflayer fork before selecting a dependency.
@@ -98,6 +98,7 @@
 - The first Stage 2 slice provides inventory snapshots, item classification, equipment recommendations, survival assessment, and optional common-food hotbar eating. Actual armor equipping, moving items from the main inventory, and inventory sorting remain future work.
 - Stage 3 provides bounded persistent owner-approved memory with secret filtering.
 - The first Stage 4 slice provides read-only recipe planning and block/task tool recommendations. Craft execution and rare-ingredient approval remain future work.
+- The first Stage 5 slice provides bounded nearby entity/block/hazard observations. Navigation and pathfinding are still pending.
 - See `HELP_MODE.md` for current commands, configuration, and limitations.
 
 ## Definition of done
