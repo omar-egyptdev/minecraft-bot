@@ -70,7 +70,7 @@
 - Place blocks with range, inventory, collision, and protection checks.
 - Organize inventory without dropping items by default.
 
-### Stage 7 — Unified task planner (permission-aware queue, approval, cancellation, serialization, and verification API implemented; verified equipment handler wired, other gameplay handlers pending)
+### Stage 7 — Unified task planner (permission-aware queue, approval, cancellation, serialization, and verification API implemented; equipment, safe crafting, and food-organization handlers wired)
 - Convert owner requests into typed tasks.
 - Validate permissions and prerequisites before execution.
 - Track queued, approval, execution, verification, and terminal states.
