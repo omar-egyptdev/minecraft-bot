@@ -35,6 +35,14 @@ test('build preflight accepts only empty nearby targets with sufficient block st
     assert.equal(result.placements.length, 1);
 });
 
+test('build preflight fails closed when target block data is unavailable', () => {
+    const bot = makeBot();
+    bot.blockAt = () => null;
+    const result = validateBuildEnvironment(bot, { blocks: [{ x: 1, y: 0, z: 0, name: 'stone' }] }, { x: 0, y: 0, z: 0 });
+    assert.equal(result.ok, false);
+    assert.match(result.reason, /state is unavailable/);
+});
+
 test('build preflight refuses to overwrite a non-air target', () => {
     const bot = makeBot({ targetName: 'chest' });
     const result = validateBuildEnvironment(bot, { blocks: [{ x: 1, y: 0, z: 0, name: 'stone' }] }, { x: 0, y: 0, z: 0 });
