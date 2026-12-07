@@ -81,6 +81,7 @@ test('task queue prunes terminal history before rejecting new work at capacity',
     const queue = new TaskQueue({ maxTasks: 1 });
     const first = queue.enqueue({ type: 'inspect' });
     queue.claimNext();
+    queue.transition(first.id, TASK_STATES.VERIFYING);
     queue.transition(first.id, TASK_STATES.COMPLETED);
     const second = queue.enqueue({ type: 'inspect' });
     assert.equal(second.state, TASK_STATES.QUEUED);
@@ -91,6 +92,7 @@ test('task queue does not report a completed task as cancelled', () => {
     const queue = new TaskQueue();
     const task = queue.enqueue({ type: 'inspect' });
     queue.claimNext();
+    queue.transition(task.id, TASK_STATES.VERIFYING);
     queue.transition(task.id, TASK_STATES.COMPLETED);
     assert.throws(() => queue.cancel(task.id), /already terminal/);
 });
