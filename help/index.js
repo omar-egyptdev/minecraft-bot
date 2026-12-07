@@ -8,7 +8,7 @@ const { MemoryStore, MEMORY_TYPES } = require('./memory');
 const { planCrafting, inspectCraftingApproval, executeCrafting, isExplicitCraftRequest } = require('./crafting');
 const { recommendToolForBlock, recommendToolForTask } = require('./toolAdvisor');
 const { createWorldSnapshot, nearbyEntities, nearbyBlockGroups } = require('./worldAwareness');
-const { planInventoryOrganization, moveCommonFoodToHotbar, isExplicitFoodOrganizationRequest } = require('./organization');
+const { planInventoryOrganization, moveCommonFoodToHotbar, isExplicitFoodOrganizationRequest, planInventorySorting, sortInventorySafely } = require('./organization');
 const { validateBlueprint, previewBlueprint } = require('./blueprint');
 const { planTask, approveTask, cancelTask, executeNextTask } = require('./taskPlanner');
 const { assessItemUse } = require('./itemAdvisor');
@@ -77,6 +77,8 @@ module.exports = {
     planInventoryOrganization,
     moveCommonFoodToHotbar,
     isExplicitFoodOrganizationRequest,
+    planInventorySorting,
+    sortInventorySafely,
     validateBlueprint,
     previewBlueprint,
     planTask,
