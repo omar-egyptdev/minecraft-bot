@@ -12,6 +12,7 @@ const { planInventoryOrganization, moveCommonFoodToHotbar, isExplicitFoodOrganiz
 const { validateBlueprint, previewBlueprint } = require('./blueprint');
 const { planTask, approveTask, cancelTask, executeNextTask } = require('./taskPlanner');
 const { assessItemUse } = require('./itemAdvisor');
+const { inspectPotionEffects } = require('./potions');
 const { equipBestItem, DESTINATION_BY_ROLE, isExplicitEquipRequest, recommendHelpEquipment } = require('./equipment');
 
 function createHelpMode(options = {}) {
@@ -57,6 +58,7 @@ module.exports = {
     recommendEquipment,
     assessSurvival,
     assessItemUse,
+    inspectPotionEffects,
     MemoryStore,
     MEMORY_TYPES,
     planCrafting,
