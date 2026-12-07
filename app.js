@@ -12,7 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const { createRequire } = require('module');
 const { uIOhook, UiohookKey } = require('uiohook-napi');
-const { createHelpMode } = require('./help');
+const { createHelpMode, createInventorySnapshot, recommendEquipment } = require('./help');
 
 // ============================================
 // CONFIGURATION (.env)
@@ -1132,6 +1132,38 @@ function switchBotMode(nextMode, source = 'Owner') {
     return true;
 }
 
+function printInventory() {
+    if (!spawned || !bot || !bot.inventory) {
+        log('[INVENTORY] Bot inventory is not available while disconnected.');
+        return;
+    }
+    const snapshot = createInventorySnapshot(bot);
+    if (!snapshot.available) {
+        log('[INVENTORY] Inventory data is unavailable.');
+        return;
+    }
+    console.log(`\\n========== INVENTORY (${snapshot.totalItems} items / ${snapshot.itemStacks} stacks) ==========`);
+    for (const item of snapshot.items) {
+        console.log(`Slot ${item.slot}: ${item.name} x${item.count} [${item.category}]${item.protected ? ' [PROTECTED]' : ''}`);
+    }
+    console.log('Categories:', JSON.stringify(snapshot.categories));
+    console.log('==============================================');
+}
+
+function printEquipmentRecommendations() {
+    if (!spawned || !bot || !bot.inventory) {
+        log('[EQUIPMENT] Bot inventory is not available while disconnected.');
+        return;
+    }
+    const snapshot = createInventorySnapshot(bot);
+    const recommendations = snapshot.recommendations || recommendEquipment([]);
+    console.log('\\n========== EQUIPMENT ADVICE ==========');
+    for (const [role, item] of Object.entries(recommendations)) {
+        console.log(`${role}: ${item ? `${item.name} (slot ${item.slot ?? 'unknown'})` : 'none found'}`);
+    }
+    console.log('======================================');
+}
+
 function printStatus() {
     const state = getGameState();
     console.log('\n================ BOT STATUS ================');
@@ -1173,6 +1205,22 @@ const AI_TOOLS = [
         function: {
             name: 'get_game_state',
             description: 'Read the bot health, hunger, position, owner position/distance, nearby players, and all nine hotbar slots.',
+            parameters: { type: 'object', properties: {}, additionalProperties: false }
+        }
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'get_inventory',
+            description: 'Read all accessible inventory and armor item stacks, including counts, categories, and protected valuables.',
+            parameters: { type: 'object', properties: {}, additionalProperties: false }
+        }
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'recommend_equipment',
+            description: 'Recommend the strongest available armor and tools from the current inventory without equipping or moving anything.',
             parameters: { type: 'object', properties: {}, additionalProperties: false }
         }
     },
@@ -1295,7 +1343,8 @@ function buildSystemPrompt() {
             'You are the helpful assistant AI inside a Minecraft Mineflayer bot.',
             'The bot is currently in Help Mode, not Fight Mode.',
             'Never attack, chase, or use combat actions. Do not use ender pearls or generic item activation.',
-            'At this foundation stage, only read game state, look at visible players, and send short owner messages.',
+            'You may inspect the full inventory and recommend equipment, but do not equip or consume items yet.',
+            'You may also read game state, look at visible players, and send short owner messages.',
             'Do not claim that inventory, crafting, building, navigation, or item-use features exist until their tools are implemented.',
             'Never claim an action succeeded unless a tool result confirms it.'
         ].join(' ');
@@ -1412,7 +1461,7 @@ async function callCloudflareAI(messages, includeTools = true, tools = AI_TOOLS)
 
 async function executeAiTool(name, args = {}, fromOwner = true) {
     if (emergencyStopped) return { ok: false, message: 'Emergency stop is active. All autonomous actions are paused.' };
-    if (currentMode === 'help' && !['get_game_state', 'look_at_player', 'send_owner_message'].includes(name)) {
+    if (currentMode === 'help' && !['get_game_state', 'get_inventory', 'recommend_equipment', 'look_at_player', 'send_owner_message'].includes(name)) {
         return { ok: false, message: `${name} is not enabled in Help Mode yet. This action is blocked until its safe Help Mode handler is available.` };
     }
     if (!spawned || !bot.entity) return { ok: false, message: 'Bot is not connected.' };
@@ -1424,6 +1473,12 @@ async function executeAiTool(name, args = {}, fromOwner = true) {
     switch (name) {
         case 'get_game_state':
             return getGameState();
+
+        case 'get_inventory':
+            return createInventorySnapshot(bot);
+
+        case 'recommend_equipment':
+            return recommendEquipment(createInventorySnapshot(bot).items);
 
         case 'select_hotbar_slot':
             return setHotbarSlot(args.slot, 'AI');
@@ -1511,7 +1566,7 @@ async function runAiRequest(reason, ownerMessage = null) {
         ];
 
         const fromOwner = Boolean(ownerMessage);
-        const helpAllowedTools = new Set(['get_game_state', 'look_at_player', 'send_owner_message']);
+        const helpAllowedTools = new Set(['get_game_state', 'get_inventory', 'recommend_equipment', 'look_at_player', 'send_owner_message']);
         const toolList = currentMode === 'help'
             ? AI_TOOLS.filter(tool => helpAllowedTools.has(tool.function.name))
             : (fromOwner ? AI_TOOLS : AI_TOOLS.filter(tool => AUTONOMOUS_TOOL_NAMES.has(tool.function.name)));
@@ -1544,7 +1599,7 @@ async function runAiRequest(reason, ownerMessage = null) {
                 messages.push({
                     role: 'tool',
                     tool_call_id: toolCall.id,
-                    content: JSON.stringify(result).slice(0, 1200)
+                    content: JSON.stringify(result).slice(0, toolName === 'get_inventory' ? 5000 : 1200)
                 });
             }
 
@@ -1695,7 +1750,13 @@ function handleOwnerMessage(message) {
         sendOwnerMessage('Stopped following.');
         return;
     }
-    if (/^(?:status|report|inventory|hotbar)$/i.test(content)) {
+    if (/^inventory$/i.test(content)) {
+        const snapshot = createInventorySnapshot(bot);
+        const summary = snapshot.items.slice(0, 4).map(item => `${item.name}x${item.count}`).join(', ');
+        sendOwnerMessage(`Inventory: ${snapshot.totalItems} items in ${snapshot.itemStacks} stacks; ${summary || 'empty'}`);
+        return;
+    }
+    if (/^(?:status|report|hotbar)$/i.test(content)) {
         const state = getGameState();
         const ownerDistance = state.owner?.distance;
         const hotbar = (state.hotbar || []).map(slot =>
@@ -1802,6 +1863,8 @@ function sendCommand(command) {
     }
 
     if (normalized === 'status') return printStatus();
+    if (normalized === 'inventory') return printInventory();
+    if (normalized === 'gear') return printEquipmentRecommendations();
     if (normalized === 'help stop') return activateEmergencyStop('Help Mode stop command');
     if (normalized === 'help resume') return deactivateEmergencyStop('Help Mode resume command');
     if (normalized === 'mode help') return switchBotMode('help', 'Console command');
