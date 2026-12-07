@@ -17,7 +17,7 @@
 4. Potion metadata inspection without unsafe generic activation.
 5. Bounded nearby-world awareness.
 6. Validated blueprint preview and approved block placement.
-7. Owner-follow navigation with conservative movement; full pathfinding remains gated.
+7. Owner-follow navigation with a bounded internal grid pathfinder; third-party pathfinder plugin integration remains gated.
 8. Approved chest transfers and exact-count item disposal.
 9. Tool/resource recommendations.
 10. Persistent owner-approved memory.
@@ -53,11 +53,11 @@
 - Missing/unknown recipe input metadata always fails closed.
 - Block/task tool recommendations.
 
-### Stage 5 — World awareness and navigation (bounded awareness and conservative owner-follow fallback implemented)
+### Stage 5 — World awareness and navigation (bounded awareness and internal grid pathfinding implemented)
 - Bounded nearby entity/block/hazard scans.
-- Explicit /follow tracks only the configured owner within a 20-block leash.
-- Help Mode follow refuses unknown or hazardous footing, does not sprint or bridge gaps, and stops when the owner is too far away.
-- Full pathfinder integration remains pending compatibility verification and a live smoke test.
+- Explicit /follow uses a bounded internal grid pathfinder for the configured owner within a 20-block leash.
+- The planner routes around known obstacles, refuses unknown/hazardous footing and gaps, supports flat or one-block steps, and never sprints.
+- Third-party pathfinder plugin integration remains disabled; live MineBerry validation is still required.
 
 ### Stage 6 — Building (preview and guarded placement implemented; live validation pending)
 - Blueprint validation and inventory preview.
