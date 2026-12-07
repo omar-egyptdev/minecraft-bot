@@ -12,7 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const { createRequire } = require('module');
 const { uIOhook, UiohookKey } = require('uiohook-napi');
-const { createHelpMode, createInventorySnapshot, recommendEquipment } = require('./help');
+const { createHelpMode, createInventorySnapshot, recommendEquipment, assessSurvival, classifyItem } = require('./help');
 
 // ============================================
 // CONFIGURATION (.env)
@@ -105,6 +105,8 @@ const CONFIG = {
     autoEat: envBoolean('AUTO_EAT', true),
     goldenAppleHealth: envNumber('GOLDEN_APPLE_HEALTH', 10, 4, 18),
     foodThreshold: envNumber('FOOD_THRESHOLD', 12, 4, 19),
+    helpAutoEat: envBoolean('HELP_AUTO_EAT', true),
+    helpFoodThreshold: envNumber('HELP_FOOD_THRESHOLD', 12, 4, 19),
     chaseRange: envNumber('CHASE_RANGE', 8, 4, 16),
     attackRange: envNumber('ATTACK_RANGE', 3.4, 2.5, 4.5)
 };
@@ -813,6 +815,24 @@ async function maybeUseFood() {
     return false;
 }
 
+async function maybeHelpEat() {
+    if (!CONFIG.helpAutoEat || consumingItem || emergencyStopped || !spawned || !bot.entity || !Number.isFinite(bot.food)) return false;
+    if (bot.food > CONFIG.helpFoodThreshold || Date.now() - lastFoodAt < 8000) return false;
+
+    const inventory = createInventorySnapshot(bot);
+    const assessment = assessSurvival(
+        { health: bot.health, food: bot.food },
+        inventory,
+        { autoEatCommonFood: CONFIG.helpAutoEat, foodThreshold: CONFIG.helpFoodThreshold }
+    );
+    if (assessment.foodAction !== 'eat_common_food' || !assessment.selectedFood) return false;
+
+    const hotbarSlot = assessment.selectedFood.slot - 35;
+    if (!Number.isInteger(hotbarSlot) || hotbarSlot < 1 || hotbarSlot > 9) return false;
+    const result = await consumeHotbarItem(hotbarSlot, `Help Mode hunger is ${roundNumber(bot.food)}/20`);
+    return Boolean(result);
+}
+
 function faceEntity(entity) {
     if (!spawned || !bot.entity || !entity || !entity.position) return;
     try {
@@ -977,6 +997,10 @@ async function autonomousTick() {
     // Until the Help Mode survival module is integrated, do not run Fight Mode's
     // golden-apple/food policy while Help Mode is active.
     if (currentMode === 'help') {
+        if (await maybeHelpEat()) {
+            stopAutonomousMovement();
+            return;
+        }
         stopAutonomousMovement();
         return;
     }
@@ -1164,6 +1188,21 @@ function printEquipmentRecommendations() {
     console.log('======================================');
 }
 
+function printSurvivalAssessment() {
+    if (!spawned || !bot || !bot.entity) {
+        log('[SURVIVAL] Bot is not connected.');
+        return;
+    }
+    const assessment = assessSurvival(
+        { health: bot.health, food: bot.food },
+        createInventorySnapshot(bot),
+        { autoEatCommonFood: CONFIG.helpAutoEat, foodThreshold: CONFIG.helpFoodThreshold }
+    );
+    console.log('\\n========== SURVIVAL ASSESSMENT ==========');
+    console.log(JSON.stringify(assessment, null, 2));
+    console.log('==========================================');
+}
+
 function printStatus() {
     const state = getGameState();
     console.log('\n================ BOT STATUS ================');
@@ -1174,6 +1213,7 @@ function printStatus() {
     console.log(`Bot mode: ${currentMode.toUpperCase()}`);
     console.log(`AI: ${AI_ENABLED ? (aiBusy ? 'Working' : 'Ready') : 'Not configured'}`);
     console.log(`Emergency stop: ${emergencyStopped ? 'ACTIVE (autonomy paused)' : 'inactive'}`);
+    console.log(`Help Mode auto-eat common food: ${CONFIG.helpAutoEat} (food threshold ${CONFIG.helpFoodThreshold}/20)`);
     console.log(`Following owner: ${followOwner}`);
     console.log(`Owner hostile (not protected): ${ownerHostile}`);
     console.log(`Revenge target: ${revengeTarget ? revengeTarget.name : 'none'}`);
@@ -1221,6 +1261,14 @@ const AI_TOOLS = [
         function: {
             name: 'recommend_equipment',
             description: 'Recommend the strongest available armor and tools from the current inventory without equipping or moving anything.',
+            parameters: { type: 'object', properties: {}, additionalProperties: false }
+        }
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'assess_survival',
+            description: 'Assess health, hunger, available common food, and rare healing items without using any item.',
             parameters: { type: 'object', properties: {}, additionalProperties: false }
         }
     },
@@ -1343,7 +1391,8 @@ function buildSystemPrompt() {
             'You are the helpful assistant AI inside a Minecraft Mineflayer bot.',
             'The bot is currently in Help Mode, not Fight Mode.',
             'Never attack, chase, or use combat actions. Do not use ender pearls or generic item activation.',
-            'You may inspect the full inventory and recommend equipment, but do not equip or consume items yet.',
+            'You may inspect the full inventory, recommend equipment, and assess health/hunger.',
+            'Common food may be eaten automatically only when HELP_AUTO_EAT is enabled; never consume golden apples or other rare items automatically.',
             'You may also read game state, look at visible players, and send short owner messages.',
             'Do not claim that inventory, crafting, building, navigation, or item-use features exist until their tools are implemented.',
             'Never claim an action succeeded unless a tool result confirms it.'
@@ -1461,7 +1510,7 @@ async function callCloudflareAI(messages, includeTools = true, tools = AI_TOOLS)
 
 async function executeAiTool(name, args = {}, fromOwner = true) {
     if (emergencyStopped) return { ok: false, message: 'Emergency stop is active. All autonomous actions are paused.' };
-    if (currentMode === 'help' && !['get_game_state', 'get_inventory', 'recommend_equipment', 'look_at_player', 'send_owner_message'].includes(name)) {
+    if (currentMode === 'help' && !['get_game_state', 'get_inventory', 'recommend_equipment', 'assess_survival', 'look_at_player', 'send_owner_message'].includes(name)) {
         return { ok: false, message: `${name} is not enabled in Help Mode yet. This action is blocked until its safe Help Mode handler is available.` };
     }
     if (!spawned || !bot.entity) return { ok: false, message: 'Bot is not connected.' };
@@ -1479,6 +1528,13 @@ async function executeAiTool(name, args = {}, fromOwner = true) {
 
         case 'recommend_equipment':
             return recommendEquipment(createInventorySnapshot(bot).items);
+
+        case 'assess_survival':
+            return assessSurvival(
+                { health: bot.health, food: bot.food },
+                createInventorySnapshot(bot),
+                { autoEatCommonFood: CONFIG.helpAutoEat, foodThreshold: CONFIG.helpFoodThreshold }
+            );
 
         case 'select_hotbar_slot':
             return setHotbarSlot(args.slot, 'AI');
@@ -1566,7 +1622,7 @@ async function runAiRequest(reason, ownerMessage = null) {
         ];
 
         const fromOwner = Boolean(ownerMessage);
-        const helpAllowedTools = new Set(['get_game_state', 'get_inventory', 'recommend_equipment', 'look_at_player', 'send_owner_message']);
+        const helpAllowedTools = new Set(['get_game_state', 'get_inventory', 'recommend_equipment', 'assess_survival', 'look_at_player', 'send_owner_message']);
         const toolList = currentMode === 'help'
             ? AI_TOOLS.filter(tool => helpAllowedTools.has(tool.function.name))
             : (fromOwner ? AI_TOOLS : AI_TOOLS.filter(tool => AUTONOMOUS_TOOL_NAMES.has(tool.function.name)));
@@ -1750,6 +1806,15 @@ function handleOwnerMessage(message) {
         sendOwnerMessage('Stopped following.');
         return;
     }
+    if (/^survival$/i.test(content)) {
+        const assessment = assessSurvival(
+            { health: bot.health, food: bot.food },
+            createInventorySnapshot(bot),
+            { autoEatCommonFood: CONFIG.helpAutoEat, foodThreshold: CONFIG.helpFoodThreshold }
+        );
+        sendOwnerMessage(`HP ${assessment.health ?? '?'}; food ${assessment.food ?? '?'}; ${assessment.foodAction || 'unknown'}`);
+        return;
+    }
     if (/^inventory$/i.test(content)) {
         const snapshot = createInventorySnapshot(bot);
         const summary = snapshot.items.slice(0, 4).map(item => `${item.name}x${item.count}`).join(', ');
@@ -1821,6 +1886,7 @@ function printHelp() {
 /status              Show live bot, owner, health and hotbar state
 /inventory           List inventory contents and protected valuables
 /gear                Recommend the best available armor and tools
+/survival            Assess health, hunger, and food supplies
 /control             Enable keyboard control mode
 /ai <message>        Send a test request to the AI
 /follow              Follow the configured owner
@@ -1869,6 +1935,7 @@ function sendCommand(command) {
     if (normalized === 'status') return printStatus();
     if (normalized === 'inventory') return printInventory();
     if (normalized === 'gear') return printEquipmentRecommendations();
+    if (normalized === 'survival') return printSurvivalAssessment();
     if (normalized === 'help stop') return activateEmergencyStop('Help Mode stop command');
     if (normalized === 'help resume') return deactivateEmergencyStop('Help Mode resume command');
     if (normalized === 'mode help') return switchBotMode('help', 'Console command');
