@@ -4,6 +4,7 @@ const { ACTIONS, DEFAULT_POLICY, authorizeAction } = require('./permissions');
 const { TaskQueue, TASK_STATES, TERMINAL_STATES } = require('./taskQueue');
 const { classifyItem, createInventorySnapshot, recommendEquipment } = require('./inventory');
 const { assessSurvival } = require('./survival');
+const { MemoryStore, MEMORY_TYPES } = require('./memory');
 
 function createHelpMode(options = {}) {
     const queue = new TaskQueue({ maxTasks: options.maxTasks });
@@ -35,5 +36,7 @@ module.exports = {
     createInventorySnapshot,
     recommendEquipment,
     assessSurvival,
+    MemoryStore,
+    MEMORY_TYPES,
     createHelpMode
 };
