@@ -1,7 +1,7 @@
 'use strict';
 
 // MineBerry autonomous Mineflayer bot
-// Minecraft: Java 1.8.9
+// Minecraft: auto-detected from the server unless BOT_VERSION is explicitly set
 // Requires: mineflayer, dotenv, uiohook-napi
 
 require('dotenv').config();
