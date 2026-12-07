@@ -70,7 +70,7 @@
 - Place blocks with range, inventory, collision, and protection checks.
 - Organize inventory without dropping items by default.
 
-### Stage 7 — Unified task planner
+### Stage 7 — Unified task planner (permission-aware queue, approval, cancellation, serialization, and verification API implemented; gameplay handlers pending)
 - Convert owner requests into typed tasks.
 - Validate permissions and prerequisites before execution.
 - Track queued, approval, execution, verification, and terminal states.
@@ -100,6 +100,7 @@
 - The first Stage 4 slice provides read-only recipe planning and block/task tool recommendations. Craft execution and rare-ingredient approval remain future work.
 - The first Stage 5 slice provides bounded nearby entity/block/hazard observations. Navigation and pathfinding are still pending.
 - The first Stage 6 slice provides inventory organization suggestions and a bounded, validated blueprint preview with block-count checks. Automated inventory movement and block placement remain pending.
+- Stage 7 provides a permission-aware task planner, explicit owner approval/cancellation, serialized execution, and verified completion. Feature-specific gameplay handlers are not yet connected.
 - See `HELP_MODE.md` for current commands, configuration, and limitations.
 
 ## Definition of done
