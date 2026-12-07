@@ -46,6 +46,7 @@ function approveTask(helpMode, id) {
 
 function cancelTask(helpMode, id, reason) {
     try {
+        if (!helpMode.queue.get(id)) return { ok: false, reason: 'Task not found.' };
         return { ok: true, task: helpMode.queue.cancel(id, reason) };
     } catch (error) {
         return { ok: false, reason: error.message };
