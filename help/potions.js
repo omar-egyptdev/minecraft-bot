@@ -97,4 +97,76 @@ function inspectPotionEffects(item) {
     };
 }
 
-module.exports = { inspectPotionEffects };
+
+const SAFE_DRINKABLE_POTIONS = new Set([
+    'healing', 'strong_healing',
+    'regeneration', 'long_regeneration', 'strong_regeneration',
+    'swiftness', 'long_swiftness', 'strong_swiftness',
+    'strength', 'long_strength', 'strong_strength',
+    'fire_resistance', 'long_fire_resistance',
+    'water_breathing', 'long_water_breathing',
+    'night_vision', 'long_night_vision',
+    'invisibility', 'long_invisibility',
+    'slow_falling', 'long_slow_falling',
+    'leaping', 'long_leaping', 'strong_leaping'
+]);
+
+function inspectPotionForUse(item) {
+    if (!item || item.name !== 'potion') {
+        return { allowed: false, reason: 'Only ordinary drinkable potion items are eligible; splash and lingering potions are never thrown.' };
+    }
+    const metadata = inspectPotionEffects(item);
+    if (!metadata.available || !metadata.potion || !SAFE_DRINKABLE_POTIONS.has(metadata.potion)) {
+        return {
+            allowed: false,
+            metadata,
+            reason: 'Potion identifier is unknown or not on the conservative beneficial-potion allowlist. It will not be used.'
+        };
+    }
+    return {
+        allowed: true,
+        potion: metadata.potion,
+        metadata,
+        reason: 'Recognized drinkable potion. Explicit task approval is still required.'
+    };
+}
+
+async function useApprovedPotion(bot, slot, expectedPotion) {
+    if (!bot?.inventory?.slots || typeof bot.equip !== 'function' || typeof bot.consume !== 'function') {
+        return { ok: false, verified: false, reason: 'Potion equip/consume APIs are unavailable.' };
+    }
+    if (!Number.isInteger(slot) || slot < 9 || slot > 44) {
+        return { ok: false, verified: false, reason: 'Potion slot must be a main-inventory or hotbar slot.' };
+    }
+    const item = bot.inventory.slots[slot];
+    const assessment = inspectPotionForUse(item && {
+        name: item.name,
+        nbt: item.nbt,
+        components: item.components,
+        potionData: item.potionData
+    });
+    if (!assessment.allowed || assessment.potion !== expectedPotion) {
+        return { ok: false, verified: false, reason: assessment.reason || 'The approved potion changed before execution.' };
+    }
+    const before = bot.inventory.slots.reduce((sum, entry) =>
+        sum + (entry?.name === 'potion' ? Number(entry.count) || 0 : 0), 0);
+    try {
+        await bot.equip(item, 'hand');
+        await bot.consume();
+    } catch (error) {
+        return { ok: false, verified: false, reason: 'Potion consumption failed: ' + error.message };
+    }
+    const after = bot.inventory.slots.reduce((sum, entry) =>
+        sum + (entry?.name === 'potion' ? Number(entry.count) || 0 : 0), 0);
+    const verified = before - after === 1;
+    return {
+        ok: verified,
+        verified,
+        potion: assessment.potion,
+        reason: verified
+            ? 'Approved drinkable potion was consumed and the inventory decrease was verified.'
+            : 'Consume call returned, but the exact potion inventory decrease could not be verified.'
+    };
+}
+
+module.exports = { inspectPotionEffects, inspectPotionForUse, useApprovedPotion, SAFE_DRINKABLE_POTIONS };
