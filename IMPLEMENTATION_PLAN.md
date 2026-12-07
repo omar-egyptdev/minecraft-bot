@@ -33,14 +33,14 @@
 - Work on a dedicated branch; do not rewrite the existing bot entry point.
 - Keep Fight Mode unchanged until its boundaries are covered by tests.
 
-### Stage 1 — Help Mode foundation
+### Stage 1 — Help Mode foundation (implemented; automated tests passing)
 - Add isolated Help Mode modules.
 - Define action permissions, approval requirements, and forbidden actions.
 - Add a cancellable task lifecycle and a single task queue.
 - Add a Help Mode emergency stop that releases controls and cancels pending work.
 - Integrate mode switching only after the isolated foundation is tested.
 
-### Stage 2 — Survival and inventory
+### Stage 2 — Survival and inventory (read-only inventory/equipment advice and common-food survival automation implemented; equip/transfer actions remain pending)
 - Add safe inventory snapshots and item classification.
 - Add equipment selection/equip verification.
 - Add health/hunger monitoring and ordinary-food automation.
@@ -91,6 +91,12 @@
 - Help Mode must never attack players or mobs.
 - Fight Mode remains the only mode allowed to run the existing autonomous combat loop.
 - Emergency stop cancels Help Mode work and releases movement controls.
+
+## Current implementation notes
+
+- Stage 0 and the Help Mode foundation are implemented on the `help-mode/stage-0-baseline` branch.
+- The first Stage 2 slice provides inventory snapshots, item classification, equipment recommendations, survival assessment, and optional common-food hotbar eating. Actual armor equipping, moving items from the main inventory, and inventory sorting remain future work.
+- See `HELP_MODE.md` for current commands, configuration, and limitations.
 
 ## Definition of done
 
