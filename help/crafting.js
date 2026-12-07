@@ -1,5 +1,7 @@
 'use strict';
 
+const { classifyItem } = require('./inventory');
+
 function findItemDefinition(bot, itemName) {
     const name = String(itemName || '').trim().toLowerCase();
     if (!name) return null;
@@ -146,7 +148,7 @@ function inspectRecipeInputs(bot, recipe) {
         return { safe: false, reason: 'One or more recipe ingredients could not be identified; crafting is blocked.', ingredients };
     }
 
-    const protectedItems = ingredients.filter(entry => PROTECTED_INGREDIENTS.has(entry.name));
+    const protectedItems = ingredients.filter(entry => PROTECTED_INGREDIENTS.has(entry.name) || classifyItem({ name: entry.name }).isProtected);
     if (protectedItems.length) {
         return {
             safe: false,
