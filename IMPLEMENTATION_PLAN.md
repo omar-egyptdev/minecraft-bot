@@ -61,7 +61,7 @@
 ### Stage 5 — World awareness and navigation (bounded nearby-world awareness implemented; navigation/pathfinding pending compatibility validation)
 - Build bounded, rate-limited nearby observations.
 - Distinguish players, mobs, blocks, hazards, and unknown information.
-- Verify pathfinder compatibility with this Mineflayer fork before selecting a dependency.
+- Record the current protocol/version conflict and pathfinder compatibility gate in `NAVIGATION_COMPATIBILITY.md`; do not install or auto-load the plugin until the actual server version is confirmed and a live smoke test passes.
 - Add owner-requested navigation/follow tasks with timeouts and cancellation.
 
 ### Stage 6 — Building and organization (read-only organization plan, safe one-stack food-to-hotbar move, and validated blueprint preview implemented; general sorting and block placement pending)
