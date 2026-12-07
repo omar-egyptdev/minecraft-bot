@@ -104,3 +104,10 @@ test('equipment changes require explicit owner intent and verified task executio
     assert.match(app, /verified: result\.verified === true/);
     assert.match(app, /normalized\.startsWith\('equip '\)/);
 });
+
+test('Help Mode exposes read-only item-specific safety advice', () => {
+    assert.match(app, /name: 'assess_item_use'/);
+    assert.match(app, /assessItemUse\(args\.item_name/);
+    assert.match(app, /normalized\.startsWith\('item '\)/);
+    assert.match(app, /No item was activated, consumed, moved, or dropped/);
+});
