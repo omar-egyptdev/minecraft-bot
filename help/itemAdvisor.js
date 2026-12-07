@@ -47,6 +47,15 @@ function assessItemUse(requestedName, inventorySnapshot, context = {}) {
         };
     }
 
+    if (classification.category === 'weapon' || classification.category === 'projectile' || name.endsWith('_sword') || name === 'sword') {
+        return {
+            ...base,
+            recommendation: 'disabled_in_help_mode',
+            requiresApproval: true,
+            reason: 'Combat weapon and projectile use belongs to Fight Mode, not Help Mode.'
+        };
+    }
+
     if (RARE_FOOD.has(name) || PROTECTED_ITEMS.has(name)) {
         return {
             ...base,
@@ -66,15 +75,6 @@ function assessItemUse(requestedName, inventorySnapshot, context = {}) {
             reason: inHotbar
                 ? 'Ordinary food can be used by the configured survival routine when hunger reaches its threshold.'
                 : 'Ordinary food is safe for the survival routine, but it is not in the hotbar and will not be moved automatically.'
-        };
-    }
-
-    if (classification.category === 'weapon' || name.endsWith('_sword') || name === 'sword') {
-        return {
-            ...base,
-            recommendation: 'disabled_in_help_mode',
-            requiresApproval: true,
-            reason: 'Combat weapon use belongs to Fight Mode, not Help Mode.'
         };
     }
 
