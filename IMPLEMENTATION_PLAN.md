@@ -64,7 +64,7 @@
 - Verify pathfinder compatibility with this Mineflayer fork before selecting a dependency.
 - Add owner-requested navigation/follow tasks with timeouts and cancellation.
 
-### Stage 6 — Building and organization (read-only organization plan and validated blueprint preview implemented; actual sorting and placement pending)
+### Stage 6 — Building and organization (read-only organization plan, safe one-stack food-to-hotbar move, and validated blueprint preview implemented; general sorting and block placement pending)
 - Define a validated blueprint format and preview.
 - Require approval before construction.
 - Place blocks with range, inventory, collision, and protection checks.
@@ -99,7 +99,7 @@
 - Stage 3 provides bounded persistent owner-approved memory with secret filtering, plus item-specific safety advice for ordinary food, rare items, equipment, potions, blocks, combat items, and hazardous items. Item activation beyond the existing common-food and explicit equipment handlers remains pending.
 - Stage 4 provides read-only recipe planning, block/task tool recommendations, and owner-requested crafting for recipes with fully identified non-protected ingredients. Unknown recipe inputs and protected/rare ingredients fail closed; a separate rare-ingredient approval workflow remains future work.
 - The first Stage 5 slice provides bounded nearby entity/block/hazard observations. Navigation and pathfinding are still pending.
-- The first Stage 6 slice provides inventory organization suggestions and a bounded, validated blueprint preview with block-count checks. Automated inventory movement and block placement remain pending.
+- Stage 6 provides inventory organization suggestions, a bounded validated blueprint preview, and an explicit one-stack ordinary-food move into an empty hotbar slot with post-move verification. General sorting and block placement remain pending.
 - Stage 7 provides a permission-aware task planner, explicit owner approval/cancellation, serialized execution, and verified completion. Verified equipment execution is connected; crafting, navigation, building, and inventory-transfer handlers are still pending.
 - See `HELP_MODE.md` for current commands, configuration, and limitations.
 
