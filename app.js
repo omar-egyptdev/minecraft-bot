@@ -1294,6 +1294,41 @@ function executeFoodOrganizationTask() {
     });
 }
 
+function requestBlueprintBuildTask(blueprint) {
+    if (currentMode !== 'help') return { ok: false, reason: 'Switch to Help Mode before requesting a build.' };
+    if (!spawned || !bot?.entity || !bot?.inventory) return { ok: false, reason: 'Bot is not connected.' };
+    if (!blueprint || !Array.isArray(blueprint.blocks) || blueprint.blocks.length < 1 ||
+        blueprint.blocks.length > MAX_BUILD_PLACEMENTS) {
+        return { ok: false, reason: 'A single approved build batch must contain 1–16 blocks.' };
+    }
+    const origin = {
+        x: Math.floor(bot.entity.position.x),
+        y: Math.floor(bot.entity.position.y),
+        z: Math.floor(bot.entity.position.z)
+    };
+    const preflight = validateBuildEnvironment(bot, blueprint, origin);
+    if (!preflight.ok) return preflight;
+    return helpMode.planTask({
+        action: ACTIONS.BUILD,
+        description: 'Build approved blueprint "' + String(blueprint.name || 'unnamed') + '" (' + blueprint.blocks.length + ' blocks)',
+        payload: { blueprint, origin }
+    }, { ownerRequested: true });
+}
+
+async function runApprovedTask(taskId) {
+    if (currentMode !== 'help') return { ok: false, reason: 'Switch to Help Mode before running Help Mode tasks.' };
+    if (!spawned || !bot?.entity) return { ok: false, reason: 'Bot is not connected.' };
+    const task = helpMode.queue.get(taskId);
+    if (!task || task.state !== 'queued') return { ok: false, reason: 'Task must be approved and queued before it can run.' };
+    if (task.type !== ACTIONS.BUILD) return { ok: false, reason: 'No safe executor is registered for this approved task type yet.' };
+    return helpMode.executeNextTask({
+        [ACTIONS.BUILD]: async payload => {
+            const result = await placeBlueprintBatch(bot, payload.blueprint, payload.origin);
+            return { ...result, verified: result.verified === true };
+        }
+    });
+}
+
 function executeEquipTask(role) {
     if (currentMode !== 'help') return { ok: false, reason: 'Switch to Help Mode before equipping gear.' };
     if (!spawned || !bot || !bot.entity) return { ok: false, reason: 'Bot is not connected.' };
@@ -1595,6 +1630,57 @@ const AI_TOOLS = [
                     }
                 },
                 required: ['blueprint'],
+                additionalProperties: false
+            }
+        }
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'request_blueprint_build',
+            description: 'Queue a small 1–16 block blueprint for explicit owner approval. This is not execution; every target is preflight-checked and placement happens only after approval and a separate run command.',
+            parameters: {
+                type: 'object',
+                properties: {
+                    blueprint: {
+                        type: 'object',
+                        properties: {
+                            name: { type: 'string', maxLength: 80 },
+                            blocks: {
+                                type: 'array',
+                                minItems: 1,
+                                maxItems: 16,
+                                items: {
+                                    type: 'object',
+                                    properties: {
+                                        x: { type: 'integer', minimum: 0, maximum: 15 },
+                                        y: { type: 'integer', minimum: 0, maximum: 15 },
+                                        z: { type: 'integer', minimum: 0, maximum: 15 },
+                                        name: { type: 'string', minLength: 1, maxLength: 80 }
+                                    },
+                                    required: ['x', 'y', 'z', 'name'],
+                                    additionalProperties: false
+                                }
+                            }
+                        },
+                        required: ['name', 'blocks'],
+                        additionalProperties: false
+                    }
+                },
+                required: ['blueprint'],
+                additionalProperties: false
+            }
+        }
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'run_approved_task',
+            description: 'Execute a previously approved safe build task only when the owner explicitly names the task ID and asks to run it.',
+            parameters: {
+                type: 'object',
+                properties: { task_id: { type: 'integer', minimum: 1 } },
+                required: ['task_id'],
                 additionalProperties: false
             }
         }
@@ -1969,6 +2055,19 @@ async function executeAiTool(name, args = {}, fromOwner = true, ownerMessage = n
 
         case 'preview_blueprint':
             return previewBlueprint(args.blueprint, createInventorySnapshot(bot), bot.registry || {});
+
+        case 'request_blueprint_build':
+            if (!fromOwner || !/\\b(?:build|place|construct)\\b/i.test(String(ownerMessage || '')) ||
+                /\\b(?:don't|do not|dont|never)\\s+(?:build|place|construct)\\b/i.test(String(ownerMessage || ''))) {
+                return { ok: false, reason: 'An explicit owner request to build this exact blueprint is required.' };
+            }
+            return requestBlueprintBuildTask(args.blueprint);
+
+        case 'run_approved_task':
+            return fromOwner && /\\b(?:run|execute|start)\\b/i.test(String(ownerMessage || '')) &&
+                (String(ownerMessage).match(/\\d+/g) || []).includes(String(args.task_id))
+                ? runApprovedTask(args.task_id)
+                : { ok: false, reason: 'An explicit owner request naming the approved task ID is required.' };
 
         case 'assess_item_use':
             return assessItemUse(args.item_name, createInventorySnapshot(bot), { autoEatCommonFood: CONFIG.helpAutoEat });
@@ -2460,6 +2559,11 @@ function sendCommand(command) {
     if (normalized.startsWith('item ')) return printItemAdvice(value.replace(/^\/?item\s+/i, '').trim());
     if (normalized === 'tasks') return printTasks();
     if (normalized.startsWith('approve ')) return approveTaskFromCommand(value);
+    if (normalized.startsWith('run ')) {
+        const id = Number(normalized.slice(4).trim());
+        if (!Number.isInteger(id) || id < 1) return log('[TASK] Usage: /run <approved-task-id>');
+        return runApprovedTask(id).then(result => log(result.ok ? '[TASK] ' + JSON.stringify(result.result || result) : '[TASK] ' + result.reason));
+    }
     if (normalized.startsWith('cancel ')) return cancelTaskFromCommand(value);
     if (normalized.startsWith('equip ')) {
         const role = normalized.slice('equip '.length).trim();
