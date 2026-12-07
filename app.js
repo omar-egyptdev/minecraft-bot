@@ -12,7 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const { createRequire } = require('module');
 const { uIOhook, UiohookKey } = require('uiohook-napi');
-const { createHelpMode, createInventorySnapshot, recommendEquipment, assessSurvival, MemoryStore, planCrafting, recommendToolForBlock, recommendToolForTask, createWorldSnapshot, planInventoryOrganization, previewBlueprint, equipBestItem, isExplicitEquipRequest, recommendHelpEquipment, assessItemUse, ACTIONS } = require('./help');
+const { createHelpMode, createInventorySnapshot, recommendEquipment, assessSurvival, MemoryStore, planCrafting, recommendToolForBlock, recommendToolForTask, createWorldSnapshot, planInventoryOrganization, previewBlueprint, equipBestItem, isExplicitEquipRequest, recommendHelpEquipment, assessItemUse, executeCrafting, isExplicitCraftRequest, ACTIONS } = require('./help');
 
 // ============================================
 // CONFIGURATION (.env)
@@ -1244,7 +1244,31 @@ function printToolAdvice(kind, value) {
     console.log('=================================');
 }
 
-async function executeEquipTask(role) {
+async async function executeCraftTask(itemName, count = 1) {
+    if (currentMode !== 'help') return { ok: false, reason: 'Switch to Help Mode before crafting.' };
+    if (!spawned || !bot || !bot.entity) return { ok: false, reason: 'Bot is not connected.' };
+    if (helpMode.queue.list({ includeTerminal: false }).length) {
+        return { ok: false, reason: 'Another Help Mode task is pending; finish or cancel it first.' };
+    }
+    const authorization = helpMode.authorize(ACTIONS.CRAFT_ITEM, { ownerRequested: true });
+    if (!authorization.allowed) return { ok: false, reason: authorization.reason };
+
+    const planned = helpMode.planTask({
+        action: ACTIONS.CRAFT_ITEM,
+        description: 'Craft ' + count + ' ' + itemName,
+        payload: { itemName, count }
+    }, { ownerRequested: true });
+    if (!planned.ok) return planned;
+
+    return helpMode.executeNextTask({
+        [ACTIONS.CRAFT_ITEM]: async payload => {
+            const result = await executeCrafting(bot, payload.itemName, payload.count);
+            return { ...result, verified: result.verified === true };
+        }
+    });
+}
+
+function executeEquipTask(role) {
     if (currentMode !== 'help') return { ok: false, reason: 'Switch to Help Mode before equipping gear.' };
     if (!spawned || !bot || !bot.entity) return { ok: false, reason: 'Bot is not connected.' };
     if (helpMode.queue.list({ includeTerminal: false }).length) {
@@ -1431,6 +1455,22 @@ const AI_TOOLS = [
                 type: 'object',
                 properties: {
                     item_name: { type: 'string' },
+                    count: { type: 'integer', minimum: 1, maximum: 64 }
+                },
+                required: ['item_name'],
+                additionalProperties: false
+            }
+        }
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'craft_item',
+            description: 'Craft the exact requested item only when the owner explicitly asked for it. The bot checks the recipe, blocks protected/rare ingredients, and verifies the resulting inventory increase.',
+            parameters: {
+                type: 'object',
+                properties: {
+                    item_name: { type: 'string', minLength: 1, maxLength: 80 },
                     count: { type: 'integer', minimum: 1, maximum: 64 }
                 },
                 required: ['item_name'],
@@ -1834,7 +1874,7 @@ async function executeAiTool(name, args = {}, fromOwner = true, ownerMessage = n
     if (currentMode !== 'help' && ['recall_memory', 'remember_note'].includes(name)) {
         return { ok: false, message: 'Persistent Help Mode memory is only available in Help Mode.' };
     }
-    if (currentMode === 'help' && !['get_game_state', 'get_inventory', 'recommend_equipment', 'assess_survival', 'recall_memory', 'remember_note', 'plan_crafting', 'recommend_tool', 'inspect_surroundings', 'plan_inventory_organization', 'preview_blueprint', 'assess_item_use', 'list_tasks', 'approve_task', 'cancel_task', 'equip_best_item', 'look_at_player', 'send_owner_message'].includes(name)) {
+    if (currentMode === 'help' && !['get_game_state', 'get_inventory', 'recommend_equipment', 'assess_survival', 'recall_memory', 'remember_note', 'plan_crafting', 'craft_item', 'recommend_tool', 'inspect_surroundings', 'plan_inventory_organization', 'preview_blueprint', 'assess_item_use', 'list_tasks', 'approve_task', 'cancel_task', 'equip_best_item', 'look_at_player', 'send_owner_message'].includes(name)) {
         return { ok: false, message: `${name} is not enabled in Help Mode yet. This action is blocked until its safe Help Mode handler is available.` };
     }
     if (!spawned || !bot.entity) return { ok: false, message: 'Bot is not connected.' };
@@ -1862,6 +1902,12 @@ async function executeAiTool(name, args = {}, fromOwner = true, ownerMessage = n
 
         case 'plan_crafting':
             return planCrafting(bot, args.item_name, args.count || 1);
+
+        case 'craft_item':
+            if (!fromOwner || !isExplicitCraftRequest(ownerMessage, args.item_name)) {
+                return { ok: false, reason: 'An explicit owner request to craft this exact item is required.' };
+            }
+            return executeCraftTask(args.item_name, args.count || 1);
 
         case 'recommend_tool': {
             const inventoryItems = createInventorySnapshot(bot).items;
@@ -2001,7 +2047,7 @@ async function runAiRequest(reason, ownerMessage = null) {
         ];
 
         const fromOwner = Boolean(ownerMessage);
-        const helpAllowedTools = new Set(['get_game_state', 'get_inventory', 'recommend_equipment', 'assess_survival', 'recall_memory', 'remember_note', 'plan_crafting', 'recommend_tool', 'inspect_surroundings', 'plan_inventory_organization', 'preview_blueprint', 'assess_item_use', 'list_tasks', 'approve_task', 'cancel_task', 'equip_best_item', 'look_at_player', 'send_owner_message']);
+        const helpAllowedTools = new Set(['get_game_state', 'get_inventory', 'recommend_equipment', 'assess_survival', 'recall_memory', 'remember_note', 'plan_crafting', 'craft_item', 'recommend_tool', 'inspect_surroundings', 'plan_inventory_organization', 'preview_blueprint', 'assess_item_use', 'list_tasks', 'approve_task', 'cancel_task', 'equip_best_item', 'look_at_player', 'send_owner_message']);
         const toolList = currentMode === 'help'
             ? AI_TOOLS.filter(tool => helpAllowedTools.has(tool.function.name))
             : (fromOwner
@@ -2298,6 +2344,7 @@ function printHelp() {
 /gear                Recommend the best available armor and tools
 /survival            Assess health, hunger, and food supplies
 /recipe <item> [count]  Check recipe and available ingredients (no crafting)
+/craft <item> [count]   Craft a requested item (safe ingredients only)
 /tool block <name>  Recommend a tool for a block
 /tool task <text>   Recommend a tool for a task
 /around              Inspect nearby entities, blocks, and hazards
@@ -2367,6 +2414,14 @@ function sendCommand(command) {
     if (normalized.startsWith('equip ')) {
         const role = normalized.slice('equip '.length).trim();
         return executeEquipTask(role).then(result => log(result.ok ? '[EQUIP] ' + JSON.stringify(result.result || result) : '[EQUIP] ' + result.reason));
+    }
+    if (normalized.startsWith('craft ')) {
+        if (currentMode !== 'help') return log('[CRAFT] Switch to Help Mode before crafting.');
+        const parts = value.replace(/^\/?craft\s+/i, '').trim().split(/\s+/);
+        const count = /^\d+$/.test(parts[parts.length - 1]) ? Number(parts.pop()) : 1;
+        const itemName = parts.join('_');
+        return executeCraftTask(itemName, count).then(result =>
+            log(result.ok ? '[CRAFT] ' + JSON.stringify(result.result || result) : '[CRAFT] ' + result.reason));
     }
     if (normalized.startsWith('recipe ')) {
         const parts = value.replace(/^\/?recipe\s+/i, '').trim().split(/\s+/);
