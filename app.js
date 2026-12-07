@@ -1370,6 +1370,9 @@ function requestChestTransferTask(direction, itemName, count) {
 function requestBlueprintBuildTask(blueprint) {
     if (currentMode !== 'help') return { ok: false, reason: 'Switch to Help Mode before requesting a build.' };
     if (!spawned || !bot?.entity || !bot?.inventory) return { ok: false, reason: 'Bot is not connected.' };
+    if (helpMode.queue.list({ includeTerminal: false }).length) {
+        return { ok: false, reason: 'Another Help Mode task is pending; finish or cancel it first.' };
+    }
     if (!blueprint || !Array.isArray(blueprint.blocks) || blueprint.blocks.length < 1 ||
         blueprint.blocks.length > MAX_BUILD_PLACEMENTS) {
         return { ok: false, reason: 'A single approved build batch must contain 1–16 blocks.' };
@@ -1393,6 +1396,10 @@ async function runApprovedTask(taskId) {
     if (!spawned || !bot?.entity) return { ok: false, reason: 'Bot is not connected.' };
     const task = helpMode.queue.get(taskId);
     if (!task || task.state !== 'queued') return { ok: false, reason: 'Task must be approved and queued before it can run.' };
+    const pendingTasks = helpMode.queue.list({ includeTerminal: false });
+    if (pendingTasks.length !== 1 || pendingTasks[0].id !== task.id) {
+        return { ok: false, reason: 'Only one pending task may execute at a time; cancel or finish the others first.' };
+    }
     if (![ACTIONS.BUILD, ACTIONS.USE_RARE_ITEM, ACTIONS.TRANSFER_ITEMS, ACTIONS.DROP_ITEM].includes(task.type)) {
         return { ok: false, reason: 'No safe executor is registered for this approved task type yet.' };
     }
