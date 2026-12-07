@@ -2,12 +2,18 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { Vec3 } = require('vec3');
 const { validateBuildEnvironment } = require('../help/build');
+
+class Vector {
+    constructor(x, y, z) { this.x = x; this.y = y; this.z = z; }
+    plus(other) { return new Vector(this.x + other.x, this.y + other.y, this.z + other.z); }
+    offset(x, y, z) { return new Vector(this.x + x, this.y + y, this.z + z); }
+    distanceTo(other) { return Math.hypot(this.x - other.x, this.y - other.y, this.z - other.z); }
+}
 
 function makeBot({ targetName = 'air', distance = 2, inventory = 2 } = {}) {
     return {
-        entity: { position: new Vec3(0.5, 1, 0.5) },
+        entity: { position: new Vector(0.5, 1, 0.5) },
         inventory: { slots: [null, null, null, null, null, ...Array(36).fill(null), { name: 'stone', count: inventory }] },
         registry: {
             blocksByName: { stone: { id: 1 } },
@@ -47,7 +53,7 @@ test('build preflight refuses insufficient inventory and oversized batches', () 
 
 test('build preflight refuses targets outside placement reach', () => {
     const bot = makeBot();
-    bot.entity.position = new Vec3(0, 1, 0);
+    bot.entity.position = new Vector(0, 1, 0);
     const result = validateBuildEnvironment(bot, { blocks: [{ x: 15, y: 0, z: 0, name: 'stone' }] }, { x: 0, y: 0, z: 0 });
     assert.equal(result.ok, false);
     assert.match(result.reason, /range/);
