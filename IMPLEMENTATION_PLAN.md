@@ -46,7 +46,7 @@
 - Add health/hunger monitoring and ordinary-food automation.
 - Protect rare/valuable items and avoid unsafe generic item activation.
 
-### Stage 3 — Memory and item intelligence (persistent memory and read-only item-specific safety advice implemented; potion consumption remains blocked pending metadata-aware verification)
+### Stage 3 — Memory and item intelligence (persistent memory, item-specific safety advice, and read-only potion metadata inspection implemented; potion consumption remains blocked)
 - Add versioned, bounded, JSON-lines persistent memory.
 - Validate records and handle malformed/truncated lines safely.
 - Add item-specific use handlers (food, armor, potions, blocks, tools).
@@ -96,7 +96,7 @@
 
 - Stage 0 and the Help Mode foundation are implemented on the `help-mode/stage-0-baseline` branch.
 - Stage 2 provides inventory snapshots, item classification, safe armor/non-combat tool recommendations and explicit verified equipping, survival assessment, and optional common-food hotbar eating. General inventory movement/sorting remains future work; the separate one-stack food-to-hotbar action is documented under Stage 6.
-- Stage 3 provides bounded persistent owner-approved memory with secret filtering, plus item-specific safety advice for ordinary food, rare items, equipment, potions, blocks, combat items, and hazardous items. Item activation beyond the existing common-food and explicit equipment handlers remains pending.
+- Stage 3 provides bounded persistent owner-approved memory with secret filtering, plus item-specific safety advice for ordinary food, rare items, equipment, potions, blocks, combat items, and hazardous items. Potion inspection extracts available legacy NBT / modern component identifiers without activating the item; incomplete metadata and unknown effect IDs remain unknown. Potion use and other item activation beyond the existing common-food and explicit equipment handlers remain pending.
 - Stage 4 provides read-only recipe planning, block/task tool recommendations, and owner-requested crafting for recipes with fully identified non-protected ingredients. Unknown recipe inputs and protected/rare ingredients fail closed; a separate rare-ingredient approval workflow remains future work.
 - The first Stage 5 slice provides bounded nearby entity/block/hazard observations. Navigation and pathfinding are still pending.
 - Stage 6 provides inventory organization suggestions, a bounded validated blueprint preview, and an explicit one-stack ordinary-food move into an empty hotbar slot with post-move verification. General sorting and block placement remain pending.
