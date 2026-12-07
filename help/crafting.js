@@ -94,4 +94,149 @@ function planCrafting(bot, itemName, requestedCount = 1) {
     };
 }
 
-module.exports = { planCrafting, findItemDefinition, findNearbyCraftingTable, summarizeRecipe };
+
+
+const PROTECTED_INGREDIENTS = new Set([
+    'diamond', 'diamond_block', 'emerald', 'emerald_block',
+    'enchanted_golden_apple', 'elytra', 'golden_apple',
+    'nether_star', 'netherite_ingot', 'netherite_block',
+    'netherite_scrap', 'totem_of_undying', 'beacon'
+]);
+
+function listInventoryItems(bot) {
+    if (typeof bot?.inventory?.items === 'function') {
+        try { return bot.inventory.items() || []; } catch {}
+    }
+    return Array.isArray(bot?.inventory?.slots)
+        ? bot.inventory.slots.map((item, slot) => item ? { ...item, slot } : null).filter(Boolean)
+        : [];
+}
+
+function countItem(bot, itemId) {
+    return listInventoryItems(bot).reduce((total, item) => {
+        const id = Number.isInteger(item.type) ? item.type : item.id;
+        return total + (id === itemId ? (Number(item.count) || 0) : 0);
+    }, 0);
+}
+
+function itemNameForId(bot, itemId) {
+    const registry = bot?.registry || bot?.mcData || bot?.minecraftData || {};
+    const direct = registry.items?.[itemId];
+    if (direct && typeof direct.name === 'string') return direct.name;
+    const values = Object.values(registry.itemsByName || {});
+    return values.find(item => item && item.id === itemId)?.name || null;
+}
+
+function inspectRecipeInputs(bot, recipe) {
+    if (!Array.isArray(recipe?.delta)) {
+        return { safe: false, reason: 'Recipe input metadata is unavailable; crafting is blocked by the safety check.' };
+    }
+    const consumed = recipe.delta.filter(entry => Number(entry?.count) < 0);
+    if (!consumed.length || consumed.some(entry => !Number.isInteger(entry.id))) {
+        return { safe: false, reason: 'Recipe does not expose a verifiable ingredient list; crafting is blocked.' };
+    }
+
+    const ingredients = consumed.map(entry => ({
+        id: entry.id,
+        name: itemNameForId(bot, entry.id),
+        count: Math.abs(Number(entry.count))
+    }));
+    const unknown = ingredients.filter(entry => !entry.name);
+    if (unknown.length) {
+        return { safe: false, reason: 'One or more recipe ingredients could not be identified; crafting is blocked.', ingredients };
+    }
+
+    const protectedItems = ingredients.filter(entry => PROTECTED_INGREDIENTS.has(entry.name));
+    if (protectedItems.length) {
+        return {
+            safe: false,
+            requiresApproval: true,
+            reason: 'This recipe consumes protected or rare ingredients. A separate explicit approval workflow is required; crafting was not started.',
+            protectedItems,
+            ingredients
+        };
+    }
+    return { safe: true, ingredients };
+}
+
+async function executeCrafting(bot, itemName, requestedCount = 1) {
+    if (!bot || !bot.inventory || typeof bot.craft !== 'function') {
+        return { ok: false, verified: false, reason: 'Crafting execution APIs are unavailable.' };
+    }
+
+    const plan = planCrafting(bot, itemName, requestedCount);
+    if (!plan.ok) return { ok: false, verified: false, plan, reason: plan.reason };
+
+    const item = findItemDefinition(bot, itemName);
+    const table = findNearbyCraftingTable(bot);
+    let recipes;
+    try {
+        recipes = bot.recipesFor(item.id, null, requestedCount, table || null) || [];
+    } catch (error) {
+        return { ok: false, verified: false, reason: 'Recipe refresh failed: ' + error.message };
+    }
+
+    let selectedRecipe = null;
+    let selectedInputs = null;
+    let approvalRequired = null;
+    for (const recipe of recipes) {
+        const inspection = inspectRecipeInputs(bot, recipe);
+        if (inspection.safe) {
+            selectedRecipe = recipe;
+            selectedInputs = inspection;
+            break;
+        }
+        if (inspection.requiresApproval) approvalRequired = inspection;
+    }
+    if (!selectedRecipe) {
+        const blocked = approvalRequired || inspectRecipeInputs(bot, recipes[0]);
+        return {
+            ok: false,
+            verified: false,
+            requiresApproval: Boolean(blocked?.requiresApproval),
+            reason: blocked?.reason || 'No recipe passed the ingredient safety check.',
+            protectedItems: blocked?.protectedItems || []
+        };
+    }
+
+    const outputPerCraft = Number.isInteger(selectedRecipe.result?.count) && selectedRecipe.result.count > 0
+        ? selectedRecipe.result.count
+        : 1;
+    const craftApplications = Math.ceil(requestedCount / outputPerCraft);
+    if (!Number.isInteger(craftApplications) || craftApplications < 1 || craftApplications > 64) {
+        return { ok: false, verified: false, reason: 'Calculated craft count is outside the safe limit.' };
+    }
+
+    const beforeCount = countItem(bot, item.id);
+    try {
+        await bot.craft(selectedRecipe, craftApplications, table || null);
+    } catch (error) {
+        return { ok: false, verified: false, reason: 'Crafting failed: ' + error.message };
+    }
+    const afterCount = countItem(bot, item.id);
+    const produced = afterCount - beforeCount;
+    const requiredOutput = outputPerCraft * craftApplications;
+    const verified = produced >= requiredOutput;
+    return {
+        ok: verified,
+        verified,
+        itemName: String(itemName).toLowerCase(),
+        requestedCount,
+        produced,
+        expectedMinimum: requiredOutput,
+        craftApplications,
+        ingredients: selectedInputs.ingredients,
+        reason: verified
+            ? 'Crafting completed and the resulting inventory increase was verified.'
+            : 'Craft call completed, but the expected inventory increase could not be verified.'
+    };
+}
+
+function isExplicitCraftRequest(message) {
+    const content = String(message || '').trim();
+    if (/^(?:what|which|why|when|where|how)\b/i.test(content)) return false;
+    if (/\b(?:don't|do not|dont|never)\s+(?:craft|make)\b/i.test(content)) return false;
+    return /\b(?:craft|make)\b/i.test(content);
+}
+
+module.exports = { planCrafting, findItemDefinition, findNearbyCraftingTable, summarizeRecipe, inspectRecipeInputs, executeCrafting, isExplicitCraftRequest };
