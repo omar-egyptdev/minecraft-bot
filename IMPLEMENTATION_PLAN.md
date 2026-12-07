@@ -40,7 +40,7 @@
 - Add a Help Mode emergency stop that releases controls and cancels pending work.
 - Integrate mode switching only after the isolated foundation is tested.
 
-### Stage 2 — Survival and inventory (read-only inventory/equipment advice and common-food survival automation implemented; equip/transfer actions remain pending)
+### Stage 2 — Survival and inventory (inventory/equipment advice, explicit verified armor/non-combat tool equipping, item-use safety advice, and common-food survival automation implemented; transfer/sorting actions remain pending)
 - Add safe inventory snapshots and item classification.
 - Add equipment selection/equip verification.
 - Add health/hunger monitoring and ordinary-food automation.
@@ -70,7 +70,7 @@
 - Place blocks with range, inventory, collision, and protection checks.
 - Organize inventory without dropping items by default.
 
-### Stage 7 — Unified task planner (permission-aware queue, approval, cancellation, serialization, and verification API implemented; gameplay handlers pending)
+### Stage 7 — Unified task planner (permission-aware queue, approval, cancellation, serialization, and verification API implemented; verified equipment handler wired, other gameplay handlers pending)
 - Convert owner requests into typed tasks.
 - Validate permissions and prerequisites before execution.
 - Track queued, approval, execution, verification, and terminal states.
@@ -100,7 +100,7 @@
 - Stage 4 provides read-only recipe planning, block/task tool recommendations, and owner-requested crafting for recipes with fully identified non-protected ingredients. Unknown recipe inputs and protected/rare ingredients fail closed; a separate rare-ingredient approval workflow remains future work.
 - The first Stage 5 slice provides bounded nearby entity/block/hazard observations. Navigation and pathfinding are still pending.
 - The first Stage 6 slice provides inventory organization suggestions and a bounded, validated blueprint preview with block-count checks. Automated inventory movement and block placement remain pending.
-- Stage 7 provides a permission-aware task planner, explicit owner approval/cancellation, serialized execution, and verified completion. Feature-specific gameplay handlers are not yet connected.
+- Stage 7 provides a permission-aware task planner, explicit owner approval/cancellation, serialized execution, and verified completion. Verified equipment execution is connected; crafting, navigation, building, and inventory-transfer handlers are still pending.
 - See `HELP_MODE.md` for current commands, configuration, and limitations.
 
 ## Definition of done
