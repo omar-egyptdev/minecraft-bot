@@ -36,7 +36,7 @@ test('safe path finder returns a bounded route across known flat footing', () =>
 });
 
 test('safe path finder routes around a solid obstacle instead of walking through it', () => {
-    const bot = makeBot({ blocked: [[1, 1, 0]] });
+    const bot = makeBot({ blocked: [[1, 1, 0], [1, 2, 0]] });
     const result = findSafePath(bot, { x: 4.5, y: 1, z: 0.5 });
     assert.equal(result.ok, true);
     assert.ok(result.path.some(node => node.z !== 0));
