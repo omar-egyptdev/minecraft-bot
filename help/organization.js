@@ -198,7 +198,8 @@ function inventoryIdentity(item) {
         item?.name || '',
         item?.type ?? '',
         item?.metadata ?? '',
-        item?.nbt ? JSON.stringify(item.nbt) : ''
+        item?.nbt ? JSON.stringify(item.nbt) : '',
+        item?.components ? JSON.stringify(item.components) : ''
     ].join('|');
 }
 
@@ -213,7 +214,7 @@ async function consolidateInventoryStacks(bot) {
         const source = slots[sourceSlot];
         if (!source || !source.name) continue;
         const classification = require('./inventory').classifyItem(source);
-        if (sourceSlot < 9 || source.protected || classification.isProtected ||
+        if (!Number.isInteger(source.type) || sourceSlot < 9 || source.protected || classification.isProtected ||
             FIXED_SORT_CATEGORIES.has(classification.category)) continue;
         const identity = inventoryIdentity(source);
         const earlier = [];
