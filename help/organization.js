@@ -266,8 +266,8 @@ async function consolidateInventoryStacks(bot) {
 
 async function sortInventorySafely(bot) {
     const slots = bot?.inventory?.slots;
-    if (!Array.isArray(slots) || typeof bot.moveSlotItem !== 'function') {
-        return { ok: false, verified: false, reason: 'Safe inventory movement APIs are unavailable.' };
+    if (!Array.isArray(slots)) {
+        return { ok: false, verified: false, reason: 'Inventory slots are unavailable.' };
     }
     const snapshot = require('./inventory').createInventorySnapshot(bot);
     const plan = planInventorySorting(snapshot);
@@ -283,6 +283,9 @@ async function sortInventorySafely(bot) {
         };
     }
 
+    if (typeof bot.moveSlotItem !== 'function') {
+        return { ok: false, verified: false, reason: 'Safe inventory movement API is unavailable for the required sort.' };
+    }
     const movableSlots = plan.movableSlots;
     const desired = plan.targetOrder;
     const moves = [];
