@@ -1,0 +1,65 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { equipBestItem } = require('../help/equipment');
+
+function makeBot(options = {}) {
+    const slots = Array(46).fill(null);
+    slots[5] = { name: 'iron_helmet', count: 1, slot: 5 };
+    slots[10] = { name: 'diamond_helmet', count: 1, slot: 10 };
+    slots[36] = { name: 'diamond_sword', count: 1, slot: 36 };
+    const bot = {
+        entity: {},
+        inventory: { slots },
+        heldItem: null,
+        getEquipmentDestSlot(destination) {
+            return ({ head: 5, torso: 6, legs: 7, feet: 8, hand: 36 })[destination];
+        },
+        updateHeldItem() {},
+        async equip(item, destination) {
+            if (destination === 'head') {
+                bot.inventory.slots[5] = item;
+                bot.inventory.slots[item.slot] = null;
+            } else if (destination === 'hand') {
+                bot.heldItem = item;
+                bot.heldItem.slot = 36;
+                bot.inventory.slots[36] = item;
+            }
+            if (options.fail) throw new Error('mock equip failure');
+        }
+    };
+    return bot;
+}
+
+test('equipment helper equips the strongest available item and verifies it', async () => {
+    const bot = makeBot();
+    const result = await equipBestItem(bot, 'head');
+    assert.equal(result.ok, true);
+    assert.equal(result.verified, true);
+    assert.equal(result.item, 'diamond_helmet');
+});
+
+test('equipment helper equips a recommended tool into the hand', async () => {
+    const bot = makeBot();
+    const result = await equipBestItem(bot, 'sword');
+    assert.equal(result.ok, true);
+    assert.equal(result.destination, 'hand');
+    assert.equal(result.item, 'diamond_sword');
+});
+
+test('equipment helper rejects missing roles, items, and unavailable APIs', async () => {
+    assert.equal((await equipBestItem(makeBot(), 'unknown')).ok, false);
+    const bot = makeBot();
+    bot.inventory.slots[10] = null;
+    assert.equal((await equipBestItem(bot, 'head')).ok, false);
+    assert.equal((await equipBestItem({}, 'head')).ok, false);
+});
+
+test('equipment helper reports API errors without claiming success', async () => {
+    const bot = makeBot({ fail: true });
+    const result = await equipBestItem(bot, 'head');
+    assert.equal(result.ok, false);
+    assert.equal(result.verified, false);
+    assert.match(result.reason, /mock equip failure/);
+});
