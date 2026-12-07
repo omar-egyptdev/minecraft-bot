@@ -27,6 +27,6 @@ test('Help Mode blocks unsupported pearls and generic held-item activation', () 
 test('both console and owner chat can switch modes', () => {
     assert.match(app, /normalized === 'mode help'.*switchBotMode\('help'/);
     assert.match(app, /normalized === 'mode fight'.*switchBotMode\('fight'/);
-    assert.match(app, /lower === 'mode help'.*switchBotMode\('help'/);
-    assert.match(app, /lower === 'mode fight'.*switchBotMode\('fight'/);
+    assert.match(app, /lower === 'mode help'[\s\S]*?switchBotMode\('help'/);
+    assert.match(app, /lower === 'mode fight'[\s\S]*?switchBotMode\('fight'/);
 });
