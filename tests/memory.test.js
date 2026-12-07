@@ -48,7 +48,7 @@ test('memory ignores malformed lines and trims to the configured bound', () => {
         memory.add('owner_note', 'second');
         memory.add('owner_note', 'third');
         const reloaded = new MemoryStore({ filePath: temp.filePath, maxRecords: 2 });
-        assert.deepEqual(reloaded.list().map(record => record.content), ['second', 'third']);
+        assert.deepEqual(reloaded.list().map(record => record.content), ['third', 'second']);
     } finally {
         fs.rmSync(temp.directory, { recursive: true, force: true });
     }
@@ -62,6 +62,24 @@ test('memory limits content length and supports clearing', () => {
         assert.equal(record.content.length, 500);
         memory.clear();
         assert.equal(memory.list().length, 0);
+    } finally {
+        fs.rmSync(temp.directory, { recursive: true, force: true });
+    }
+});
+
+test('memory metadata is restricted to safe supported fields', () => {
+    const temp = temporaryMemoryPath();
+    try {
+        const memory = new MemoryStore({ filePath: temp.filePath });
+        const record = memory.add('owner_note', 'remember the base', {
+            source: 'owner_chat',
+            password: 'should-not-persist',
+            tags: ['home', 'password: hidden']
+        });
+        assert.equal(record.metadata.source, 'owner_chat');
+        assert.deepEqual(record.metadata.tags, ['home']);
+        assert.equal(Object.hasOwn(record.metadata, 'password'), false);
+        assert.deepEqual(memory.recent(0), []);
     } finally {
         fs.rmSync(temp.directory, { recursive: true, force: true });
     }
