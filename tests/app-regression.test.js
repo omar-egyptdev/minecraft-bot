@@ -111,3 +111,7 @@ test('Help Mode exposes read-only item-specific safety advice', () => {
     assert.match(app, /normalized\.startsWith\('item '\)/);
     assert.match(app, /No item was activated, consumed, moved, or dropped/);
 });
+
+test('Help Mode gear advice uses the non-combat equipment selector', () => {
+    assert.match(app, /return recommendHelpEquipment\(createInventorySnapshot\(bot\)\.items\)/);
+});
