@@ -1814,7 +1814,7 @@ async function runAiRequest(reason, ownerMessage = null) {
                 messages.push({
                     role: 'tool',
                     tool_call_id: toolCall.id,
-                    content: JSON.stringify(result).slice(0, toolName === 'get_inventory' ? 5000 : 1200)
+                    content: JSON.stringify(result).slice(0, toolName === 'get_inventory' ? 5000 : (toolName === 'inspect_surroundings' ? 3500 : 1200))
                 });
             }
 
@@ -1980,6 +1980,10 @@ function handleOwnerMessage(message) {
     }
     if (/^around$/i.test(content)) {
         const world = createWorldSnapshot(bot);
+        if (!world.available) {
+            sendOwnerMessage(world.reason || 'Nearby world information is not available yet.');
+            return;
+        }
         const entities = world.nearbyEntities.map(entity => entity.name + ' (' + entity.distance + 'm)').join(', ');
         const blocks = Object.entries(world.nearbyBlocks).flatMap(([group, found]) => found.map(block => group + ': ' + block.name)).join(', ');
         sendOwnerMessage('Nearby: ' + (entities || 'no nearby entities') + '; blocks: ' + (blocks || 'none found'));
