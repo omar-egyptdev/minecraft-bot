@@ -136,6 +136,25 @@ test('craft execution refuses recipes that consume protected rare ingredients', 
     assert.match(result.reason, /protected or rare ingredients/);
 });
 
+test('protected ingredients can be consumed only when the caller supplies approval context', async () => {
+    const recipe = {
+        result: { id: 1, count: 4 },
+        delta: [{ id: 3, count: -1 }, { id: 1, count: 4 }]
+    };
+    const bot = executableBot({
+        recipe,
+        protectedItem: { type: 3, name: 'diamond', count: 1 }
+    });
+    const blocked = await executeCrafting(bot, 'stick', 1);
+    assert.equal(blocked.requiresApproval, true);
+    assert.equal(bot.craftCalls, 0);
+    const approved = await executeCrafting(bot, 'stick', 1, { allowProtectedIngredients: true });
+    assert.equal(approved.ok, true);
+    assert.equal(approved.verified, true);
+    assert.equal(approved.protectedItemsUsed[0].name, 'diamond');
+    assert.equal(bot.craftCalls, 1);
+});
+
 test('craft execution fails closed when recipe input metadata is missing or unknown', async () => {
     const missing = executableBot({ recipe: { result: { id: 1, count: 4 } } });
     const missingResult = await executeCrafting(missing, 'stick', 1);
