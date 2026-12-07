@@ -1244,7 +1244,7 @@ function printToolAdvice(kind, value) {
     console.log('=================================');
 }
 
-async async function executeCraftTask(itemName, count = 1) {
+async function executeCraftTask(itemName, count = 1) {
     if (currentMode !== 'help') return { ok: false, reason: 'Switch to Help Mode before crafting.' };
     if (!spawned || !bot || !bot.entity) return { ok: false, reason: 'Bot is not connected.' };
     if (helpMode.queue.list({ includeTerminal: false }).length) {
