@@ -2256,9 +2256,9 @@ async function executeAiTool(name, args = {}, fromOwner = true, ownerMessage = n
 
         case 'request_potion_use': {
             const ownerText = String(ownerMessage || '').toLowerCase();
-            const numbers = ownerText.match(/\\d+/g) || [];
-            if (!fromOwner || !/\\b(?:drink|use)\\b/.test(ownerText) ||
-                !/\\bpotion\\b/.test(ownerText) || !numbers.includes(String(args.slot))) {
+            const numbers = ownerText.match(/\d+/g) || [];
+            if (!fromOwner || !/\b(?:drink|use)\b/.test(ownerText) ||
+                !/\bpotion\b/.test(ownerText) || !numbers.includes(String(args.slot))) {
                 return { ok: false, reason: 'The owner must explicitly request drinking a potion and name its inventory slot.' };
             }
             return requestPotionUseTask(args.slot);
