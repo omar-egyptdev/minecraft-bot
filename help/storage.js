@@ -20,6 +20,16 @@ function findNearbyContainer(bot, maxDistance = 4) {
     return found[0] || null;
 }
 
+function findPlainInventoryStack(bot, name, count) {
+    for (let slot = 9; slot <= 44; slot++) {
+        const item = bot?.inventory?.slots?.[slot];
+        if (!item || item.name !== name || (Number(item.count) || 0) < count) continue;
+        if (item.nbt || item.components) return { ok: false, reason: 'NBT/component-bearing stacks require a more specific transfer workflow and are refused.' };
+        return { ok: true, item, slot };
+    }
+    return { ok: false, reason: 'No single plain stack contains the exact requested quantity.' };
+}
+
 function countInventoryItem(bot, name) {
     return (bot?.inventory?.slots || []).reduce((sum, item) =>
         sum + (item?.name === name ? Number(item.count) || 0 : 0), 0);
@@ -52,23 +62,27 @@ async function executeChestTransfer(bot, request) {
     if (!definition || !Number.isInteger(definition.id)) {
         return { ok: false, verified: false, reason: 'The item is not present in the active item registry.' };
     }
-    if (checked.direction === 'deposit' && countInventoryItem(bot, checked.itemName) < checked.count) {
-        return { ok: false, verified: false, reason: 'Not enough matching items are in the bot inventory.' };
-    }
+    const depositStack = checked.direction === 'deposit'
+        ? findPlainInventoryStack(bot, checked.itemName, checked.count)
+        : null;
+    if (depositStack && !depositStack.ok) return { ok: false, verified: false, reason: depositStack.reason };
 
     let container;
     try {
         container = await bot.openContainer(block);
         const contents = typeof container.containerItems === 'function' ? container.containerItems() : [];
-        const matching = contents.find(item => item?.name === checked.itemName);
-        if (checked.direction === 'withdraw' && (!matching || matching.count < checked.count)) {
-            return { ok: false, verified: false, reason: 'The nearby container does not hold the requested quantity.' };
+        const matching = contents.find(item => item?.name === checked.itemName && (Number(item.count) || 0) >= checked.count);
+        if (checked.direction === 'withdraw' && !matching) {
+            return { ok: false, verified: false, reason: 'No single plain stack in the nearby container holds the requested quantity.' };
+        }
+        if (checked.direction === 'withdraw' && (matching.nbt || matching.components)) {
+            return { ok: false, verified: false, reason: 'NBT/component-bearing chest stacks require a more specific transfer workflow and are refused.' };
         }
         const before = countInventoryItem(bot, checked.itemName);
         if (checked.direction === 'withdraw') {
-            await container.withdraw(definition.id, null, checked.count);
+            await container.withdraw(definition.id, matching.metadata ?? null, checked.count);
         } else {
-            await container.deposit(definition.id, null, checked.count);
+            await container.deposit(definition.id, depositStack.item.metadata ?? null, checked.count);
         }
         const after = countInventoryItem(bot, checked.itemName);
         const delta = checked.direction === 'withdraw' ? after - before : before - after;
