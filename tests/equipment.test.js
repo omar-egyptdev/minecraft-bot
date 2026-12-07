@@ -64,3 +64,11 @@ test('equipment helper reports API errors without claiming success', async () =>
     assert.equal(result.verified, false);
     assert.match(result.reason, /mock equip failure/);
 });
+
+test('equipment intent validator distinguishes commands from questions and negations', () => {
+    const { isExplicitEquipRequest } = require('../help/equipment');
+    assert.equal(isExplicitEquipRequest('please equip my helmet'), true);
+    assert.equal(isExplicitEquipRequest('can you put on the best helmet'), true);
+    assert.equal(isExplicitEquipRequest('what would you equip?'), false);
+    assert.equal(isExplicitEquipRequest("don't equip anything"), false);
+});
