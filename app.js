@@ -1565,7 +1565,7 @@ const AI_TOOLS = [
             parameters: {
                 type: 'object',
                 properties: {
-                    role: { type: 'string', enum: ['head', 'torso', 'legs', 'feet', 'sword', 'pickaxe', 'axe', 'shovel', 'hoe', 'bow', 'shield'] }
+                    role: { type: 'string', enum: ['head', 'torso', 'legs', 'feet', 'pickaxe', 'axe', 'shovel', 'hoe'] }
                 },
                 required: ['role'],
                 additionalProperties: false
