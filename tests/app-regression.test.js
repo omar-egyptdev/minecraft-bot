@@ -88,3 +88,11 @@ test('Help Mode exposes inventory organization and safe blueprint previews', () 
     assert.match(app, /No inventory items were moved or dropped/);
     assert.match(app, /No items were crafted/);
 });
+
+test('task approvals and cancellations require explicit owner intent and task IDs', () => {
+    assert.match(app, /isExplicitTaskApproval\(ownerMessage, args\.task_id\)/);
+    assert.match(app, /isExplicitTaskCancellation\(ownerMessage, args\.task_id\)/);
+    assert.match(app, /normalized === 'tasks'.*printTasks/);
+    assert.match(app, /normalized\.startsWith\('approve '\)/);
+    assert.match(app, /normalized\.startsWith\('cancel '\)/);
+});
