@@ -142,7 +142,13 @@ function createInventorySnapshot(bot) {
             count,
             category: classification.category,
             isCommonFood: classification.isCommonFood,
-            protected: classification.isProtected
+            protected: classification.isProtected,
+            ...(classification.category === 'potion' ? {
+                potionData: {
+                    nbt: item.nbt || null,
+                    components: item.components || null
+                }
+            } : {})
         });
     }
 
