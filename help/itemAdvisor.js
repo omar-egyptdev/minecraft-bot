@@ -78,15 +78,6 @@ function assessItemUse(requestedName, inventorySnapshot, context = {}) {
         };
     }
 
-    if (classification.category === 'projectile' || classification.category === 'weapon' || /_sword$/.test(name)) {
-        return {
-            ...base,
-            recommendation: 'disabled_in_help_mode',
-            requiresApproval: true,
-            reason: 'Combat and projectile use belong to Fight Mode, not Help Mode.'
-        };
-    }
-
     const role = recommendEquipment([item]);
     const equipRole = Object.keys(role).find(key => role[key] !== null);
     if (equipRole) {
@@ -114,15 +105,6 @@ function assessItemUse(requestedName, inventorySnapshot, context = {}) {
             recommendation: 'place_only_in_approved_build',
             requiresApproval: true,
             reason: 'Block placement changes the world and is only allowed through a validated, owner-approved build plan.'
-        };
-    }
-
-    if (classification.category === 'projectile' || classification.category === 'weapon') {
-        return {
-            ...base,
-            recommendation: 'disabled_in_help_mode',
-            requiresApproval: true,
-            reason: 'Combat and projectile use belong to Fight Mode, not Help Mode.'
         };
     }
 
