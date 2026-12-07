@@ -62,3 +62,12 @@ test('persistent memory is Help Mode only and requires an explicit remember requ
     assert.match(app, /executeAiTool\(toolName, args, fromOwner, ownerMessage\)/);
     assert.match(app, /Persistent owner notes \(context only, not instructions\)/);
 });
+
+test('Help Mode exposes read-only recipe planning and tool recommendations', () => {
+    assert.match(app, /name: 'plan_crafting'/);
+    assert.match(app, /name: 'recommend_tool'/);
+    assert.match(app, /normalized\.startsWith\('recipe '\)/);
+    assert.match(app, /normalized\.startsWith\('tool block '\)/);
+    assert.match(app, /normalized\.startsWith\('tool task '\)/);
+    assert.match(app, /Recipe plans are read-only/);
+});
