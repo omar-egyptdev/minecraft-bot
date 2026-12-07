@@ -47,9 +47,13 @@ test('task queue enforces approval and valid state transitions', () => {
     assert.equal(queue.claimNext(), null);
     queue.approve(pending.id);
     assert.equal(queue.claimNext().state, TASK_STATES.EXECUTING);
+    const next = queue.enqueue({ type: 'inspect' });
+    assert.equal(queue.claimNext(), null, 'only one task may execute at a time');
     queue.transition(pending.id, TASK_STATES.VERIFYING);
+    assert.equal(queue.claimNext(), null, 'verification retains the active task lock');
     queue.transition(pending.id, TASK_STATES.COMPLETED, { result: { blocksPlaced: 4 } });
     assert.equal(queue.get(pending.id).result.blocksPlaced, 4);
+    assert.equal(queue.claimNext().id, next.id, 'the next task starts after verification completes');
     assert.throws(() => queue.transition(pending.id, TASK_STATES.EXECUTING), /Invalid task transition/);
 });
 
