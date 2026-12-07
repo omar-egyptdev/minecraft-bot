@@ -1206,7 +1206,7 @@ function printSurvivalAssessment() {
 
 function printMemory() {
     const records = helpMemory.recent(20);
-    console.log('\\n========== HELP MODE MEMORY ==========');
+    console.log('\n========== HELP MODE MEMORY ==========');
     if (!records.length) console.log('(no saved notes)');
     for (const record of records) {
         console.log(`[${record.type}] ${new Date(record.createdAt).toISOString()} — ${record.content}`);
@@ -1548,7 +1548,13 @@ async function callCloudflareAI(messages, includeTools = true, tools = AI_TOOLS)
 }
 
 
-async function executeAiTool(name, args = {}, fromOwner = true) {
+function isExplicitMemoryRequest(message) {
+    const content = String(message || '').trim();
+    if (/\b(?:don't|do not|dont|never)\s+(?:remember|save|store)\b/i.test(content)) return false;
+    return /\b(?:remember|memorize)\b|\b(?:save|store)\s+(?:this|that|it|the following)\b/i.test(content);
+}
+
+async function executeAiTool(name, args = {}, fromOwner = true, ownerMessage = null) {
     if (emergencyStopped) return { ok: false, message: 'Emergency stop is active. All autonomous actions are paused.' };
     if (currentMode !== 'help' && ['recall_memory', 'remember_note'].includes(name)) {
         return { ok: false, message: 'Persistent Help Mode memory is only available in Help Mode.' };
@@ -1583,7 +1589,7 @@ async function executeAiTool(name, args = {}, fromOwner = true) {
             return { records: helpMemory.recent(args.limit || 10) };
 
         case 'remember_note':
-            if (!fromOwner) return { ok: false, message: 'Only an explicit owner request can create a memory.' };
+            if (!fromOwner || !isExplicitMemoryRequest(ownerMessage)) return { ok: false, message: 'Only an explicit owner request to remember something can create a memory.' };
             try {
                 return { ok: true, record: helpMemory.add(args.type || 'owner_note', args.content, { source: 'owner_chat' }) };
             } catch (error) {
@@ -1682,7 +1688,9 @@ async function runAiRequest(reason, ownerMessage = null) {
         const helpAllowedTools = new Set(['get_game_state', 'get_inventory', 'recommend_equipment', 'assess_survival', 'recall_memory', 'remember_note', 'look_at_player', 'send_owner_message']);
         const toolList = currentMode === 'help'
             ? AI_TOOLS.filter(tool => helpAllowedTools.has(tool.function.name))
-            : (fromOwner ? AI_TOOLS : AI_TOOLS.filter(tool => AUTONOMOUS_TOOL_NAMES.has(tool.function.name)));
+            : (fromOwner
+                ? AI_TOOLS.filter(tool => !['recall_memory', 'remember_note'].includes(tool.function.name))
+                : AI_TOOLS.filter(tool => AUTONOMOUS_TOOL_NAMES.has(tool.function.name)));
 
         let assistantMessage = await callCloudflareAI(messages, true, toolList);
         let sentOwnerMessage = false;
@@ -1707,7 +1715,7 @@ async function runAiRequest(reason, ownerMessage = null) {
                     args = {};
                 }
 
-                const result = await executeAiTool(toolName, args, fromOwner);
+                const result = await executeAiTool(toolName, args, fromOwner, ownerMessage);
                 if (toolName === 'send_owner_message' && result?.ok) sentOwnerMessage = true;
                 messages.push({
                     role: 'tool',
@@ -2017,7 +2025,7 @@ function sendCommand(command) {
     if (normalized.startsWith('remember ')) {
         if (currentMode !== 'help') return log('[MEMORY] Switch to Help Mode before saving persistent notes.');
         try {
-            helpMemory.add('owner_note', value.replace(/^\\/?remember\\s+/i, ''), { source: 'console' });
+            helpMemory.add('owner_note', value.replace(/^\/?remember\s+/i, ''), { source: 'console' });
             log('[MEMORY] Saved owner note.');
         } catch (error) {
             log(`[MEMORY] ${error.message}`);
