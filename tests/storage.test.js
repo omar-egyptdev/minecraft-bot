@@ -52,6 +52,35 @@ test('chest transfer refuses NBT-bearing stacks without exact metadata support',
     assert.equal(opened, false);
 });
 
+test('deposit transfers the requested plain stack with matching metadata and verifies decrease', async () => {
+    const slots = Array(46).fill(null);
+    slots[9] = { name: 'stone', type: 1, metadata: 0, count: 6 };
+    const bot = {
+        entity: { position: { distanceTo: () => 1 } },
+        inventory: { slots },
+        registry: {
+            blocksByName: { chest: { id: 54 } },
+            itemsByName: { stone: { id: 1 } }
+        },
+        findBlock: () => ({ name: 'chest', position: {} }),
+        async openContainer() {
+            return {
+                containerItems: () => [],
+                async deposit(id, metadata, count) {
+                    assert.equal(id, 1);
+                    assert.equal(metadata, 0);
+                    slots[9].count -= count;
+                },
+                close() {}
+            };
+        }
+    };
+    const result = await executeChestTransfer(bot, { direction: 'deposit', itemName: 'stone', count: 4 });
+    assert.equal(result.ok, true);
+    assert.equal(result.verified, true);
+    assert.equal(slots[9].count, 2);
+});
+
 test('deposit refuses insufficient inventory before opening a chest', async () => {
     let opened = false;
     const bot = {
