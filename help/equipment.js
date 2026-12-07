@@ -15,6 +15,7 @@ const DESTINATION_BY_ROLE = Object.freeze({
 
 function isExplicitEquipRequest(message) {
     const content = String(message || '').trim();
+    if (/^(?:what|which|why|when|where|how)\b/i.test(content)) return false;
     if (/\b(?:don't|do not|dont|never)\s+(?:equip|wear|put on|switch to)\b/i.test(content)) return false;
     return /^(?:please\s+)?(?:equip|wear|put on|switch to)\b/i.test(content) ||
         /\b(?:can|could|would) you\s+(?:please\s+)?(?:equip|wear|put on|switch to)\b/i.test(content) ||
