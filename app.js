@@ -1103,10 +1103,12 @@ function runFollowOwner() {
         const feet = bot.blockAt(next);
         const head = bot.blockAt(next.offset(0, 1, 0));
         const floor = bot.blockAt(next.offset(0, -1, 0));
-        const safeEmpty = block => block && (block.name === 'air' || block.name === 'cave_air' ||
+        const hazardPattern = /(?:lava|water|fire|cactus|magma|campfire|powder_snow|sweet_berry_bush|cobweb)/;
+        const safeEmpty = block => block && !hazardPattern.test(block.name || '') &&
+            (block.name === 'air' || block.name === 'cave_air' ||
             block.name === 'void_air' || block.boundingBox === 'empty');
         const safeFloor = block => block && block.boundingBox === 'block' &&
-            !/(?:lava|fire|cactus|magma|campfire|powder_snow)/.test(block.name || '');
+            !hazardPattern.test(block.name || '');
         if (!safeEmpty(feet) || !safeEmpty(head) || !safeFloor(floor)) {
             stopAutonomousMovement();
             return;
@@ -2323,11 +2325,22 @@ async function executeAiTool(name, args = {}, fromOwner = true, ownerMessage = n
         case 'throw_ender_pearl':
             return throwEnderPearl(args.username || null, 'AI');
 
-        case 'follow_owner':
+        case 'follow_owner': {
+            if (!fromOwner || !/\\b(?:follow|come with|stay with)\\b/i.test(String(ownerMessage || ''))) {
+                return { ok: false, message: 'An explicit owner request to follow is required.' };
+            }
+            const authorization = helpMode.authorize(ACTIONS.NAVIGATE, { ownerRequested: true });
+            if (!authorization.allowed) return { ok: false, message: authorization.reason };
             followOwner = true;
-            return { ok: true, message: `Following ${CONFIG.owner} whenever they are visible.` };
+            return { ok: true, message: currentMode === 'help'
+                ? 'Conservative owner-follow enabled. I will stop at hazards, unknown footing, or beyond 20 blocks.'
+                : `Following ${CONFIG.owner} whenever they are visible.` };
+        }
 
         case 'stop_following_owner':
+            if (!fromOwner || !/\\b(?:stay|stop following|unfollow)\\b/i.test(String(ownerMessage || ''))) {
+                return { ok: false, message: 'An explicit owner request to stop following is required.' };
+            }
             followOwner = false;
             if (!findNearestEnemy(CONFIG.chaseRange + 8)) stopAutonomousMovement();
             return { ok: true, message: 'Owner following disabled.' };
