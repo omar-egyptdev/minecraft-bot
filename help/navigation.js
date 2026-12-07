@@ -10,8 +10,7 @@ function keyOf(x, y, z) {
 
 function isPassable(block) {
     return Boolean(block && !HAZARDS.test(block.name || '') &&
-        (block.name === 'air' || block.name === 'cave_air' || block.name === 'void_air' ||
-            block.boundingBox === 'empty'));
+        (block.name === 'air' || block.name === 'cave_air' || block.name === 'void_air'));
 }
 
 function isSafeFloor(block) {
