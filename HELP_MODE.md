@@ -14,6 +14,7 @@ Help Mode is a separate behavior profile inside the existing bot. Fight Mode rem
 | `/recipe <item> [count]` | Check recipe availability and current ingredients; does not craft |
 | `/tool block <name>` | Recommend a tool for a block |
 | `/tool task <text>` | Recommend a tool for a task |
+| `/item <name>` | Assess safe item-specific use without activating it |
 | `/around` | Inspect nearby entities, workstations, storage, ores, and hazards |
 | `/organize` | Suggest safe inventory organization without moving items |
 | `/tasks` | List active Help Mode tasks |
@@ -38,6 +39,7 @@ The owner can also send `mode help`, `mode fight`, `inventory`, or `survival` in
 - The AI can validate and preview a blueprint of up to 256 safe blocks, check inventory shortages, and require owner approval. It does not place blocks yet.
 - Hunger is monitored. When enabled, Help Mode may eat common food found in the hotbar.
 - Golden apples and enchanted golden apples are treated as protected/rare items and are never automatically consumed by Help Mode.
+- Item advice distinguishes ordinary food, rare/protected items, equipment, potions, blocks, combat items, and hazardous items. It is advisory only; unknown potions and world-changing items are not activated.
 - Common food in the main inventory is reported but is not moved into the hotbar automatically.
 - Persistent memory is stored as bounded JSONL in `memory/help-memory.jsonl`; only explicit owner requests create notes, and obvious credentials/secrets are rejected.
 - The task planner validates permissions, supports approval/cancellation, serializes execution, and requires a verified postcondition before marking a task complete. No gameplay task executor is wired for crafting/building/navigation yet.
