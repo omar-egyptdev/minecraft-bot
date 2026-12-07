@@ -58,6 +58,8 @@ test('missing inventory returns a safe unavailable snapshot', () => {
         available: false,
         itemStacks: 0,
         totalItems: 0,
+        emptySlots: null,
+        inventorySlots: 0,
         items: [],
         categories: {},
         recommendations: null
