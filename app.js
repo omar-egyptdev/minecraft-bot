@@ -2150,7 +2150,7 @@ async function executeAiTool(name, args = {}, fromOwner = true, ownerMessage = n
     if (currentMode !== 'help' && ['recall_memory', 'remember_note'].includes(name)) {
         return { ok: false, message: 'Persistent Help Mode memory is only available in Help Mode.' };
     }
-    if (currentMode === 'help' && !['get_game_state', 'get_inventory', 'recommend_equipment', 'assess_survival', 'recall_memory', 'remember_note', 'plan_crafting', 'craft_item', 'recommend_tool', 'inspect_surroundings', 'plan_inventory_organization', 'organize_food_hotbar', 'preview_blueprint', 'assess_item_use', 'list_tasks', 'approve_task', 'cancel_task', 'equip_best_item', 'look_at_player', 'send_owner_message'].includes(name)) {
+    if (currentMode === 'help' && !['get_game_state', 'get_inventory', 'recommend_equipment', 'assess_survival', 'recall_memory', 'remember_note', 'plan_crafting', 'craft_item', 'recommend_tool', 'inspect_surroundings', 'plan_inventory_organization', 'organize_food_hotbar', 'sort_inventory', 'request_item_disposal', 'request_chest_transfer', 'request_blueprint_build', 'run_approved_task', 'preview_blueprint', 'assess_item_use', 'list_tasks', 'approve_task', 'cancel_task', 'equip_best_item', 'follow_owner', 'stop_following_owner', 'look_at_player', 'send_owner_message'].includes(name)) {
         return { ok: false, message: `${name} is not enabled in Help Mode yet. This action is blocked until its safe Help Mode handler is available.` };
     }
     if (!spawned || !bot.entity) return { ok: false, message: 'Bot is not connected.' };
