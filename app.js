@@ -818,6 +818,7 @@ async function maybeUseFood() {
 
 async function maybeHelpEat() {
     if (!CONFIG.helpAutoEat || consumingItem || emergencyStopped || !spawned || !bot.entity || !Number.isFinite(bot.food)) return false;
+    if (helpMode.queue.activeTaskId !== null || helpMode.queue.list({ includeTerminal: false }).length) return false;
     if (bot.food > CONFIG.helpFoodThreshold || Date.now() - lastFoodAt < 8000) return false;
 
     const inventory = createInventorySnapshot(bot);
