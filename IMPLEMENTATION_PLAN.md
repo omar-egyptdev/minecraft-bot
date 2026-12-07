@@ -95,7 +95,7 @@
 ## Current implementation notes
 
 - Stage 0 and the Help Mode foundation are implemented on the `help-mode/stage-0-baseline` branch.
-- The first Stage 2 slice provides inventory snapshots, item classification, equipment recommendations, survival assessment, and optional common-food hotbar eating. Actual armor equipping, moving items from the main inventory, and inventory sorting remain future work.
+- Stage 2 provides inventory snapshots, item classification, safe armor/non-combat tool recommendations and explicit verified equipping, survival assessment, and optional common-food hotbar eating. General inventory movement/sorting remains future work; the separate one-stack food-to-hotbar action is documented under Stage 6.
 - Stage 3 provides bounded persistent owner-approved memory with secret filtering, plus item-specific safety advice for ordinary food, rare items, equipment, potions, blocks, combat items, and hazardous items. Item activation beyond the existing common-food and explicit equipment handlers remains pending.
 - Stage 4 provides read-only recipe planning, block/task tool recommendations, and owner-requested crafting for recipes with fully identified non-protected ingredients. Unknown recipe inputs and protected/rare ingredients fail closed; a separate rare-ingredient approval workflow remains future work.
 - The first Stage 5 slice provides bounded nearby entity/block/hazard observations. Navigation and pathfinding are still pending.
