@@ -2999,6 +2999,7 @@ function activateEmergencyStop(reason = 'Emergency stop activated') {
     emergencyStopped = true;
     helpMode.emergencyStop(reason);
     followOwner = false;
+    resetHelpFollowPath();
     releaseAllControls();
     log(`[SAFETY] EMERGENCY STOP ACTIVE: ${reason}. Press F8 or type /resume to resume.`);
 }
@@ -3048,6 +3049,7 @@ function enableControlMode() {
 function disableControlMode() {
     if (!controlMode) return;
     controlMode = false;
+    resetHelpFollowPath();
     releaseAllControls();
     log('[CONTROL] Keyboard controls disabled.');
     prompt();
@@ -3531,6 +3533,7 @@ function shutdown() {
     if (reconnectTimer) clearTimeout(reconnectTimer);
     emergencyStopped = true;
     followOwner = false;
+    resetHelpFollowPath();
     if (controlMode) controlMode = false;
     releaseAllControls();
 
