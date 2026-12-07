@@ -80,3 +80,11 @@ test('Help Mode exposes bounded nearby-world inspection', () => {
     assert.match(worldAwareness, /function nearbyBlockGroups/);
     assert.match(worldAwareness, /not a full world map/);
 });
+
+test('Help Mode exposes inventory organization and safe blueprint previews', () => {
+    assert.match(app, /name: 'plan_inventory_organization'/);
+    assert.match(app, /name: 'preview_blueprint'/);
+    assert.match(app, /normalized === 'organize'.*printOrganizationPlan/);
+    assert.match(app, /No inventory items were moved or dropped/);
+    assert.match(app, /No items were crafted/);
+});
