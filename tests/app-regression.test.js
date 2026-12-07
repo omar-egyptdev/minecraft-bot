@@ -37,3 +37,11 @@ test('Help Mode emergency stop and resume have dedicated command aliases', () =>
     assert.match(app, /lower === 'help stop'[\s\S]*?activateEmergencyStop/);
     assert.match(app, /lower === 'help resume'[\s\S]*?deactivateEmergencyStop/);
 });
+
+test('Help Mode exposes read-only inventory inspection and equipment advice', () => {
+    assert.match(app, /name: 'get_inventory'/);
+    assert.match(app, /name: 'recommend_equipment'/);
+    assert.match(app, /'get_inventory', 'recommend_equipment'/);
+    assert.match(app, /normalized === 'inventory'.*printInventory/);
+    assert.match(app, /normalized === 'gear'.*printEquipmentRecommendations/);
+});
