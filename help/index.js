@@ -12,7 +12,7 @@ const { planInventoryOrganization, moveCommonFoodToHotbar, isExplicitFoodOrganiz
 const { validateBlueprint, previewBlueprint } = require('./blueprint');
 const { planTask, approveTask, cancelTask, executeNextTask } = require('./taskPlanner');
 const { assessItemUse } = require('./itemAdvisor');
-const { inspectPotionEffects } = require('./potions');
+const { inspectPotionEffects, inspectPotionForUse, useApprovedPotion } = require('./potions');
 const { findNearbyContainer, validateTransferRequest, executeChestTransfer } = require('./storage');
 const { validateDisposalRequest, disposeInventoryItem } = require('./disposal');
 const { validateBuildEnvironment, placeBlueprintBatch, MAX_BUILD_PLACEMENTS } = require('./build');
@@ -62,6 +62,8 @@ module.exports = {
     assessSurvival,
     assessItemUse,
     inspectPotionEffects,
+    inspectPotionForUse,
+    useApprovedPotion,
     findNearbyContainer,
     validateTransferRequest,
     executeChestTransfer,
