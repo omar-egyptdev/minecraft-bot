@@ -13,13 +13,14 @@ function makeBot({ blocked = [], hazards = [], unknown = [] } = {}) {
         [[x, y, z].join(','), { name, boundingBox }]));
     const blocks = new Map([
         ...set(blocked, 'stone', 'block'),
-        ...set(hazards, 'water', 'empty'),
-        ...set(unknown, 'unknown', 'empty')
+        ...set(hazards, 'water', 'empty')
     ]);
+    const unknownStates = new Set(unknown.map(([x, y, z]) => [x, y, z].join(',')));
     return {
         entity: { position: new Vector(0.5, 1, 0.5) },
         blockAt(position) {
             const key = [position.x, position.y, position.z].join(',');
+            if (unknownStates.has(key)) return null;
             if (blocks.has(key)) return blocks.get(key);
             if (position.y === 0) return { name: 'stone', boundingBox: 'block' };
             return { name: 'air', boundingBox: 'empty' };
