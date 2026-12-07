@@ -44,7 +44,7 @@ test('task queue enforces approval and valid state transitions', () => {
     const queue = new TaskQueue();
     const pending = queue.enqueue({ type: 'build', requiresApproval: true });
     assert.equal(pending.state, TASK_STATES.AWAITING_APPROVAL);
-    assert.throws(() => queue.claimNext(), /No queued task|/);
+    assert.equal(queue.claimNext(), null);
     queue.approve(pending.id);
     assert.equal(queue.claimNext().state, TASK_STATES.EXECUTING);
     queue.transition(pending.id, TASK_STATES.VERIFYING);
