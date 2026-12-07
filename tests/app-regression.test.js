@@ -45,3 +45,12 @@ test('Help Mode exposes read-only inventory inspection and equipment advice', ()
     assert.match(app, /normalized === 'inventory'.*printInventory/);
     assert.match(app, /normalized === 'gear'.*printEquipmentRecommendations/);
 });
+
+test('Help Mode survival automation is limited to common hotbar food', () => {
+    assert.match(app, /helpAutoEat: envBoolean\('HELP_AUTO_EAT', true\)/);
+    assert.match(app, /async function maybeHelpEat\(\)/);
+    assert.match(app, /assessment\.foodAction !== 'eat_common_food'/);
+    assert.match(app, /const hotbarSlot = assessment\.selectedFood\.slot - 35/);
+    assert.match(app, /currentMode === 'help'[\s\S]*?await maybeHelpEat\(\)/);
+    assert.match(app, /name: 'assess_survival'/);
+});
