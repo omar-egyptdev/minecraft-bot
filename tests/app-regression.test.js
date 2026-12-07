@@ -123,3 +123,10 @@ test('Help Mode crafting tool requires an explicit owner request for the named i
     assert.match(app, /normalized\.startsWith\('craft '\)/);
     assert.match(app, /Craft a requested item \(safe ingredients only\)/);
 });
+
+test('Help Mode exposes owner-requested food-to-hotbar organization only', () => {
+    assert.match(app, /name: 'organize_food_hotbar'/);
+    assert.match(app, /isExplicitFoodOrganizationRequest\(ownerMessage\)/);
+    assert.match(app, /normalized === 'organize food'/);
+    assert.match(app, /moveCommonFoodToHotbar\(bot\)/);
+});
