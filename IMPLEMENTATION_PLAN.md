@@ -46,7 +46,7 @@
 - Add health/hunger monitoring and ordinary-food automation.
 - Protect rare/valuable items and avoid unsafe generic item activation.
 
-### Stage 3 — Memory and item intelligence
+### Stage 3 — Memory and item intelligence (persistent memory and read-only item-specific safety advice implemented; potion consumption remains blocked pending metadata-aware verification)
 - Add versioned, bounded, JSON-lines persistent memory.
 - Validate records and handle malformed/truncated lines safely.
 - Add item-specific use handlers (food, armor, potions, blocks, tools).
@@ -96,7 +96,7 @@
 
 - Stage 0 and the Help Mode foundation are implemented on the `help-mode/stage-0-baseline` branch.
 - The first Stage 2 slice provides inventory snapshots, item classification, equipment recommendations, survival assessment, and optional common-food hotbar eating. Actual armor equipping, moving items from the main inventory, and inventory sorting remain future work.
-- Stage 3 provides bounded persistent owner-approved memory with secret filtering.
+- Stage 3 provides bounded persistent owner-approved memory with secret filtering, plus item-specific safety advice for ordinary food, rare items, equipment, potions, blocks, combat items, and hazardous items. Item activation beyond the existing common-food and explicit equipment handlers remains pending.
 - The first Stage 4 slice provides read-only recipe planning and block/task tool recommendations. Craft execution and rare-ingredient approval remain future work.
 - The first Stage 5 slice provides bounded nearby entity/block/hazard observations. Navigation and pathfinding are still pending.
 - The first Stage 6 slice provides inventory organization suggestions and a bounded, validated blueprint preview with block-count checks. Automated inventory movement and block placement remain pending.
