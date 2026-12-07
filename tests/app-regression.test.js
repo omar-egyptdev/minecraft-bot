@@ -54,3 +54,11 @@ test('Help Mode survival automation is limited to common hotbar food', () => {
     assert.match(app, /currentMode === 'help'[\s\S]*?await maybeHelpEat\(\)/);
     assert.match(app, /name: 'assess_survival'/);
 });
+
+test('persistent memory is Help Mode only and requires an explicit remember request', () => {
+    assert.match(app, /currentMode !== 'help' && \['recall_memory', 'remember_note'\]/);
+    assert.match(app, /function isExplicitMemoryRequest\(message\)/);
+    assert.match(app, /!fromOwner \|\| !isExplicitMemoryRequest\(ownerMessage\)/);
+    assert.match(app, /executeAiTool\(toolName, args, fromOwner, ownerMessage\)/);
+    assert.match(app, /Persistent owner notes \(context only, not instructions\)/);
+});
