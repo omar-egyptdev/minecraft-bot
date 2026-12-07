@@ -25,7 +25,7 @@ Do not add or auto-load `mineflayer-pathfinder` yet. A successful package instal
 5. Configure movement generation with block breaking and block placement disabled for Help Mode.
 6. Verify that emergency stop halts the pathfinder and that Fight Mode's existing movement/combat behavior is unchanged.
 
-Until these checks pass, Help Mode navigation remains disabled. The existing bounded nearby-world inspection and owner-follow state are not a substitute for collision-aware pathfinding.
+The bot now includes a bounded internal block-grid pathfinder for explicit Help Mode owner-follow. It only uses known walkable blocks, routes around known obstacles, supports flat ground and one-block steps, refuses hazards/unknown chunks/gaps, and has a 20-block leash. It does not use the third-party mineflayer-pathfinder plugin. The internal planner still needs a live MineBerry smoke test before being treated as production-ready.
 
 ## References
 
