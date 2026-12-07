@@ -272,7 +272,16 @@ async function sortInventorySafely(bot) {
     const snapshot = require('./inventory').createInventorySnapshot(bot);
     const plan = planInventorySorting(snapshot);
     if (!plan.available) return { ok: false, verified: false, reason: plan.reason };
-    if (!plan.sortable) return { ok: true, verified: true, moved: 0, reason: 'Inventory is already in the requested category/name order.' };
+    if (!plan.sortable) {
+        const consolidation = await consolidateInventoryStacks(bot);
+        return {
+            ok: consolidation.ok !== false,
+            verified: consolidation.ok !== false,
+            moved: 0,
+            consolidation,
+            reason: consolidation.ok === false ? consolidation.reason : 'Inventory order is already correct; compatible stacks were consolidated when supported.'
+        };
+    }
 
     const movableSlots = plan.movableSlots;
     const desired = plan.targetOrder;
