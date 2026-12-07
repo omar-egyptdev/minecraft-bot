@@ -5,7 +5,7 @@ const { TaskQueue, TASK_STATES, TERMINAL_STATES } = require('./taskQueue');
 const { classifyItem, createInventorySnapshot, recommendEquipment } = require('./inventory');
 const { assessSurvival } = require('./survival');
 const { MemoryStore, MEMORY_TYPES } = require('./memory');
-const { planCrafting } = require('./crafting');
+const { planCrafting, executeCrafting, isExplicitCraftRequest } = require('./crafting');
 const { recommendToolForBlock, recommendToolForTask } = require('./toolAdvisor');
 const { createWorldSnapshot, nearbyEntities, nearbyBlockGroups } = require('./worldAwareness');
 const { planInventoryOrganization } = require('./organization');
@@ -60,6 +60,8 @@ module.exports = {
     MemoryStore,
     MEMORY_TYPES,
     planCrafting,
+    executeCrafting,
+    isExplicitCraftRequest,
     recommendToolForBlock,
     recommendToolForTask,
     createWorldSnapshot,
