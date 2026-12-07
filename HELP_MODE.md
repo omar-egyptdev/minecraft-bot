@@ -51,7 +51,7 @@ The owner can also send `mode help`, `mode fight`, `inventory`, or `survival` in
 - Persistent memory is stored as bounded JSONL in `memory/help-memory.jsonl`; only explicit owner requests create notes, and obvious credentials/secrets are rejected.
 - The task planner validates permissions, supports approval/cancellation, serializes execution, and requires a verified postcondition before marking a task complete. Verified executors are wired for equipment, safe crafting, and one-stack food organization; building and navigation handlers remain pending.
 - Building, chest transfers, dropping items, and navigation are not enabled yet. Crafting is limited to recipes with fully identified, non-protected ingredients.
-- The emergency stop cancels queued Help Mode tasks and releases movement controls.
+- The emergency stop cancels queued/active task records and releases movement controls. It cannot roll back a Minecraft action packet already sent to the server; an in-flight craft or inventory transaction may still finish.
 
 ## Configuration
 
