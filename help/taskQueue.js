@@ -34,6 +34,7 @@ class TaskQueue {
         this.tasks = new Map();
         this.nextId = 1;
         this.stopped = false;
+        this.activeTaskId = null;
     }
 
     enqueue(input) {
@@ -78,8 +79,17 @@ class TaskQueue {
         if (!TRANSITIONS[task.state].has(nextState)) {
             throw new Error(`Invalid task transition: ${task.state} -> ${nextState}`);
         }
+        if ([TASK_STATES.EXECUTING, TASK_STATES.VERIFYING].includes(nextState) &&
+            this.activeTaskId !== null && this.activeTaskId !== task.id) {
+            throw new Error('Another task is already active.');
+        }
 
         task.state = nextState;
+        if ([TASK_STATES.EXECUTING, TASK_STATES.VERIFYING].includes(nextState)) {
+            this.activeTaskId = task.id;
+        } else if (this.activeTaskId === task.id) {
+            this.activeTaskId = null;
+        }
         task.updatedAt = Date.now();
         if (Object.prototype.hasOwnProperty.call(details, 'result')) task.result = details.result;
         if (Object.prototype.hasOwnProperty.call(details, 'error')) task.error = String(details.error);
@@ -103,7 +113,7 @@ class TaskQueue {
     }
 
     claimNext() {
-        if (this.stopped) return null;
+        if (this.stopped || this.activeTaskId !== null) return null;
         const task = [...this.tasks.values()].find(entry => entry.state === TASK_STATES.QUEUED);
         return task ? this.transition(task.id, TASK_STATES.EXECUTING) : null;
     }
