@@ -1142,7 +1142,7 @@ function printInventory() {
         log('[INVENTORY] Inventory data is unavailable.');
         return;
     }
-    console.log(`\\n========== INVENTORY (${snapshot.totalItems} items / ${snapshot.itemStacks} stacks) ==========`);
+    console.log(`\n========== INVENTORY (${snapshot.totalItems} items / ${snapshot.itemStacks} stacks) ==========`);
     for (const item of snapshot.items) {
         console.log(`Slot ${item.slot}: ${item.name} x${item.count} [${item.category}]${item.protected ? ' [PROTECTED]' : ''}`);
     }
@@ -1157,7 +1157,7 @@ function printEquipmentRecommendations() {
     }
     const snapshot = createInventorySnapshot(bot);
     const recommendations = snapshot.recommendations || recommendEquipment([]);
-    console.log('\\n========== EQUIPMENT ADVICE ==========');
+    console.log('\n========== EQUIPMENT ADVICE ==========');
     for (const [role, item] of Object.entries(recommendations)) {
         console.log(`${role}: ${item ? `${item.name} (slot ${item.slot ?? 'unknown'})` : 'none found'}`);
     }
@@ -1819,11 +1819,15 @@ function printHelp() {
 /mode fight          Switch to existing Fight Mode
 /say <message>       Send a normal Minecraft chat message
 /status              Show live bot, owner, health and hotbar state
+/inventory           List inventory contents and protected valuables
+/gear                Recommend the best available armor and tools
 /control             Enable keyboard control mode
 /ai <message>        Send a test request to the AI
 /follow              Follow the configured owner
 /stay                Stop following the owner
 /stop                Activate the emergency stop
+/help stop           Stop Help Mode tasks and movement
+/help resume         Resume Help Mode tasks
 /resume              Resume autonomous actions
 /truce               Protect the owner (bot will not attack the owner)
 /fightme             Owner is a normal target again
