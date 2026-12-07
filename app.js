@@ -1786,8 +1786,8 @@ async function callCloudflareAI(messages, includeTools = true, tools = AI_TOOLS)
 
 function isExplicitEquipRequest(message) {
     const content = String(message || '').trim();
-    if (/\\b(?:don't|do not|dont|never)\\s+(?:equip|wear|put on|switch to)\\b/i.test(content)) return false;
-    return /\\b(?:equip|wear|put on|switch to)\\b/i.test(content);
+    if (/\b(?:don't|do not|dont|never)\s+(?:equip|wear|put on|switch to)\b/i.test(content)) return false;
+    return /\b(?:equip|wear|put on|switch to)\b/i.test(content);
 }
 
 function isExplicitTaskApproval(message, taskId) {
