@@ -30,7 +30,7 @@ The owner can also send `mode help`, `mode fight`, `inventory`, or `survival` in
 
 - Help Mode blocks autonomous combat, player chasing, ender pearls, and generic held-item activation.
 - Inventory inspection is read-only.
-- Equipment advice ranks available armor and tools by material tier. It does not equip items yet.
+- Equipment advice ranks available armor and tools by material tier. `/equip <role>` can equip the best available item after an explicit owner request and verifies the resulting equipment slot.
 - Recipe planning checks registry recipes, current ingredients, and nearby crafting-table requirements. It is read-only; no items are crafted yet.
 - Tool advice recommends a suitable pickaxe, axe, shovel, or hoe based on a known block category or task.
 - Nearby-world inspection is a bounded local scan of visible entities and selected block groups, not a full map.
