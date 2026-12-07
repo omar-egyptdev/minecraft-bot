@@ -11,6 +11,7 @@ Help Mode is a separate behavior profile inside the existing bot. Fight Mode rem
 | `/inventory` | Print inventory, item categories, and protected valuables |
 | `/gear` | Recommend available armor and tools without equipping anything |
 | `/survival` | Print health, hunger, food, and rare-healing assessment |
+| `/item <name>` | Check whether an exact inventory item is safe to use |
 | `/recipe <item> [count]` | Check recipe availability and current ingredients; does not craft |
 | `/tool block <name>` | Recommend a tool for a block |
 | `/tool task <text>` | Recommend a tool for a task |
@@ -39,6 +40,8 @@ The owner can also send `mode help`, `mode fight`, `inventory`, or `survival` in
 - The AI can validate and preview a blueprint of up to 256 safe blocks, check inventory shortages, and require owner approval. It does not place blocks yet.
 - Hunger is monitored. When enabled, Help Mode may eat common food found in the hotbar.
 - Golden apples and enchanted golden apples are treated as protected/rare items and are never automatically consumed by Help Mode.
+- Potions with unknown effects, combat weapons/projectiles, dangerous buckets, and unapproved block placement are not activated by Help Mode.
+- Help Mode gear advice/equipping covers armor and non-combat tools only; swords, bows, and shields remain Fight Mode equipment.
 - Item advice distinguishes ordinary food, rare/protected items, equipment, potions, blocks, combat items, and hazardous items. It is advisory only; unknown potions and world-changing items are not activated.
 - Common food in the main inventory is reported but is not moved into the hotbar automatically.
 - Persistent memory is stored as bounded JSONL in `memory/help-memory.jsonl`; only explicit owner requests create notes, and obvious credentials/secrets are rejected.
