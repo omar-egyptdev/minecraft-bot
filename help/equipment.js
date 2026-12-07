@@ -18,7 +18,7 @@ function isExplicitEquipRequest(message) {
     if (/^(?:what|which|why|when|where|how)\b/i.test(content)) return false;
     if (/\b(?:don't|do not|dont|never)\s+(?:equip|wear|put on|switch to)\b/i.test(content)) return false;
     return /^(?:please\s+)?(?:equip|wear|put on|switch to)\b/i.test(content) ||
-        /\b(?:can|could|would) you\s+(?:please\s+)?(?:equip|wear|put on|switch to)\b/i.test(content) ||
+        /\b(?:can|could) you\s+(?:please\s+)?(?:equip|wear|put on|switch to)\b/i.test(content) ||
         /\bI want you to\s+(?:equip|wear|put on|switch to)\b/i.test(content);
 }
 
