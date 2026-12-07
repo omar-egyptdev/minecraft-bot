@@ -56,6 +56,7 @@ module.exports = {
     createInventorySnapshot,
     recommendEquipment,
     assessSurvival,
+    assessItemUse,
     MemoryStore,
     MEMORY_TYPES,
     planCrafting,
