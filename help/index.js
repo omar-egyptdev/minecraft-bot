@@ -5,6 +5,8 @@ const { TaskQueue, TASK_STATES, TERMINAL_STATES } = require('./taskQueue');
 const { classifyItem, createInventorySnapshot, recommendEquipment } = require('./inventory');
 const { assessSurvival } = require('./survival');
 const { MemoryStore, MEMORY_TYPES } = require('./memory');
+const { planCrafting } = require('./crafting');
+const { recommendToolForBlock, recommendToolForTask } = require('./toolAdvisor');
 
 function createHelpMode(options = {}) {
     const queue = new TaskQueue({ maxTasks: options.maxTasks });
@@ -38,5 +40,8 @@ module.exports = {
     assessSurvival,
     MemoryStore,
     MEMORY_TYPES,
+    planCrafting,
+    recommendToolForBlock,
+    recommendToolForTask,
     createHelpMode
 };
