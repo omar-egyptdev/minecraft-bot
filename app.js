@@ -12,6 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const { createRequire } = require('module');
 const { uIOhook, UiohookKey } = require('uiohook-napi');
+const { createHelpMode } = require('./help');
 
 // ============================================
 // CONFIGURATION (.env)
@@ -113,6 +114,9 @@ const AI_ENABLED = Boolean(CONFIG.aiAccountId && CONFIG.aiToken && typeof fetch 
 // ============================================
 // STATE
 // ============================================
+
+const helpMode = createHelpMode();
+let currentMode = 'fight'; // Preserve the existing behavior as the startup default.
 
 let spawned = false;
 let registered = false;
@@ -819,6 +823,9 @@ function faceEntity(entity) {
 }
 
 function attackEntity(entity, source = 'AUTO') {
+    if (currentMode === 'help') {
+        return { ok: false, message: 'Attacking is disabled in Help Mode. Switch to Fight Mode first.' };
+    }
     if (!spawned || !bot.entity || !entity || !entity.position) {
         return { ok: false, message: 'Target is unavailable.' };
     }
@@ -963,6 +970,13 @@ async function autonomousTick() {
     if (bot.health !== undefined && bot.health <= 0) return;
     if (consumingItem) return;
 
+    // Until the Help Mode survival module is integrated, do not run Fight Mode's
+    // golden-apple/food policy while Help Mode is active.
+    if (currentMode === 'help') {
+        stopAutonomousMovement();
+        return;
+    }
+
     if (await maybeUseFood()) {
         stopAutonomousMovement();
         return;
@@ -1093,6 +1107,27 @@ function getGameState() {
     };
 }
 
+function switchBotMode(nextMode, source = 'Owner') {
+    const requested = String(nextMode || '').toLowerCase();
+    if (!['fight', 'help'].includes(requested)) {
+        log('[MODE] Usage: /mode help or /mode fight');
+        return false;
+    }
+    if (currentMode === requested) {
+        log(`[MODE] Already in ${requested.toUpperCase()} mode.`);
+        return true;
+    }
+    stopAutonomousMovement();
+    followOwner = false;
+    currentMode = requested;
+    if (currentMode === 'help') {
+        log(`[MODE] Help Mode enabled by ${source}. Combat, chasing, pearls, and generic item-use tools are blocked until safe Help Mode handlers are implemented.`);
+    } else {
+        log(`[MODE] Fight Mode enabled by ${source}. Existing combat behavior is restored.`);
+    }
+    return true;
+}
+
 function printStatus() {
     const state = getGameState();
     console.log('\n================ BOT STATUS ================');
@@ -1100,6 +1135,7 @@ function printStatus() {
     console.log(`Connected: ${spawned}`);
     console.log(`Party joined: ${partyJoined}`);
     console.log(`Control mode: ${controlMode}`);
+    console.log(`Bot mode: ${currentMode.toUpperCase()}`);
     console.log(`AI: ${AI_ENABLED ? (aiBusy ? 'Working' : 'Ready') : 'Not configured'}`);
     console.log(`Emergency stop: ${emergencyStopped ? 'ACTIVE (autonomy paused)' : 'inactive'}`);
     console.log(`Following owner: ${followOwner}`);
@@ -1250,6 +1286,17 @@ const AUTONOMOUS_TOOL_NAMES = new Set([
 ]);
 
 function buildSystemPrompt() {
+    if (currentMode === 'help') {
+        return [
+            'You are the helpful assistant AI inside a Minecraft Mineflayer bot.',
+            'The bot is currently in Help Mode, not Fight Mode.',
+            'Never attack, chase, or use combat actions. Do not use ender pearls or generic item activation.',
+            'At this foundation stage, only read game state, look at visible players, and send short owner messages.',
+            'Do not claim that inventory, crafting, building, navigation, or item-use features exist until their tools are implemented.',
+            'Never claim an action succeeded unless a tool result confirms it.'
+        ].join(' ');
+    }
+
     const ownerRule = ownerHostile
         ? `The owner is ${CONFIG.owner}. The owner is NOT protected: the owner set the bot up to treat them like any other opponent in combat, but always obey the owner's chat instructions and the emergency stop.`
         : `The owner is ${CONFIG.owner}. A truce is active: never attack, target, chase, or harm the owner.`;
@@ -1361,6 +1408,9 @@ async function callCloudflareAI(messages, includeTools = true, tools = AI_TOOLS)
 
 async function executeAiTool(name, args = {}, fromOwner = true) {
     if (emergencyStopped) return { ok: false, message: 'Emergency stop is active. All autonomous actions are paused.' };
+    if (currentMode === 'help' && !['get_game_state', 'look_at_player', 'send_owner_message'].includes(name)) {
+        return { ok: false, message: `${name} is not enabled in Help Mode yet. This action is blocked until its safe Help Mode handler is available.` };
+    }
     if (!spawned || !bot.entity) return { ok: false, message: 'Bot is not connected.' };
 
     if (!fromOwner && !AUTONOMOUS_TOOL_NAMES.has(name)) {
@@ -1583,6 +1633,16 @@ function handleOwnerMessage(message) {
     log(`[OWNER] ${content}`);
 
     const lower = content.toLowerCase();
+    if (lower === 'mode help' || lower === 'help mode') {
+        switchBotMode('help', 'Owner chat');
+        sendOwnerMessage('Help Mode enabled. Combat actions are disabled.');
+        return;
+    }
+    if (lower === 'mode fight' || lower === 'fight mode') {
+        switchBotMode('fight', 'Owner chat');
+        sendOwnerMessage('Fight Mode enabled.');
+        return;
+    }
     if (['stop', 'pause', 'emergency stop', 'halt'].includes(lower)) {
         activateEmergencyStop('Owner requested stop in chat');
         return;
@@ -1677,6 +1737,8 @@ function printHelp() {
     console.log(`
 ========== MINEBERRY BOT COMMANDS ==========
 
+/mode help           Switch to safe Help Mode
+/mode fight          Switch to existing Fight Mode
 /say <message>       Send a normal Minecraft chat message
 /status              Show live bot, owner, health and hotbar state
 /control             Enable keyboard control mode
@@ -1723,6 +1785,8 @@ function sendCommand(command) {
     }
 
     if (normalized === 'status') return printStatus();
+    if (normalized === 'mode help') return switchBotMode('help', 'Console command');
+    if (normalized === 'mode fight') return switchBotMode('fight', 'Console command');
     if (normalized === 'control') return enableControlMode();
     if (normalized === 'help') return printHelp();
     if (normalized === 'stop' || normalized === 'pause') return activateEmergencyStop('Console command');
@@ -1800,6 +1864,7 @@ process.stdin.on('keypress', (str, key) => {
 function activateEmergencyStop(reason = 'Emergency stop activated') {
     if (emergencyStopped) return;
     emergencyStopped = true;
+    helpMode.emergencyStop(reason);
     followOwner = false;
     releaseAllControls();
     log(`[SAFETY] EMERGENCY STOP ACTIVE: ${reason}. Press F8 or type /resume to resume.`);
@@ -1808,6 +1873,7 @@ function activateEmergencyStop(reason = 'Emergency stop activated') {
 function deactivateEmergencyStop(reason = 'Emergency stop released') {
     if (!emergencyStopped) return;
     emergencyStopped = false;
+    helpMode.resume();
     log(`[SAFETY] Autonomous actions resumed: ${reason}.`);
 }
 
@@ -2061,6 +2127,7 @@ function trackMatchAndKills(plain) {
 }
 
 async function throwEnderPearl(targetName = null, source = 'BOT') {
+    if (currentMode === 'help') return { ok: false, message: 'Ender pearl use is not enabled in Help Mode yet.' };
     if (!spawned || !bot.entity || emergencyStopped) return { ok: false, message: 'Bot is not ready.' };
     if (consumingItem) return { ok: false, message: 'Busy using another item.' };
     if (Date.now() - lastPearlAt < 3000) return { ok: false, message: 'Ender pearl is on cooldown.' };
