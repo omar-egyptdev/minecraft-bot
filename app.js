@@ -1198,7 +1198,7 @@ function printSurvivalAssessment() {
         createInventorySnapshot(bot),
         { autoEatCommonFood: CONFIG.helpAutoEat, foodThreshold: CONFIG.helpFoodThreshold }
     );
-    console.log('\\n========== SURVIVAL ASSESSMENT ==========');
+    console.log('\n========== SURVIVAL ASSESSMENT ==========');
     console.log(JSON.stringify(assessment, null, 2));
     console.log('==========================================');
 }
