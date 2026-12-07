@@ -115,3 +115,11 @@ test('Help Mode exposes read-only item-specific safety advice', () => {
 test('Help Mode gear advice uses the non-combat equipment selector', () => {
     assert.match(app, /return recommendHelpEquipment\(createInventorySnapshot\(bot\)\.items\)/);
 });
+
+test('Help Mode crafting tool requires an explicit owner request for the named item', () => {
+    assert.match(app, /name: 'craft_item'/);
+    assert.match(app, /isExplicitCraftRequest\(ownerMessage, args\.item_name\)/);
+    assert.match(app, /executeCraftTask\(args\.item_name, args\.count \|\| 1\)/);
+    assert.match(app, /normalized\.startsWith\('craft '\)/);
+    assert.match(app, /Craft a requested item \(safe ingredients only\)/);
+});
