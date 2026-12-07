@@ -12,7 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const { createRequire } = require('module');
 const { uIOhook, UiohookKey } = require('uiohook-napi');
-const { createHelpMode, createInventorySnapshot, recommendEquipment, assessSurvival, MemoryStore, planCrafting, recommendToolForBlock, recommendToolForTask, createWorldSnapshot, planInventoryOrganization, previewBlueprint, equipBestItem, ACTIONS } = require('./help');
+const { createHelpMode, createInventorySnapshot, recommendEquipment, assessSurvival, MemoryStore, planCrafting, recommendToolForBlock, recommendToolForTask, createWorldSnapshot, planInventoryOrganization, previewBlueprint, equipBestItem, isExplicitEquipRequest, ACTIONS } = require('./help');
 
 // ============================================
 // CONFIGURATION (.env)
@@ -1783,12 +1783,6 @@ async function callCloudflareAI(messages, includeTools = true, tools = AI_TOOLS)
     }
 }
 
-
-function isExplicitEquipRequest(message) {
-    const content = String(message || '').trim();
-    if (/\b(?:don't|do not|dont|never)\s+(?:equip|wear|put on|switch to)\b/i.test(content)) return false;
-    return /\b(?:equip|wear|put on|switch to)\b/i.test(content);
-}
 
 function isExplicitTaskApproval(message, taskId) {
     const content = String(message || '').trim();
