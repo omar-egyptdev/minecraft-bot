@@ -23,6 +23,7 @@ Help Mode is a separate behavior profile inside the existing bot. Fight Mode rem
 | `/tasks` | List active Help Mode tasks |
 | `/approve <task-id>` | Approve a pending task |
 | `/cancel <task-id>` | Cancel a task |
+| `/run <task-id>` | Execute an approved, queued build task |
 | `/memory` | Show recent persistent owner-approved notes |
 | `/remember <text>` | Save an owner-approved note while in Help Mode |
 | `/help stop` | Emergency-stop Help Mode work and movement |
@@ -39,15 +40,15 @@ The owner can also send mode help, mode fight, inventory, or survival in the con
 - Tool advice recommends a suitable pickaxe, axe, shovel, or hoe based on a known block category or task.
 - Nearby-world inspection is a bounded local scan of visible entities and selected block groups, not a full map.
 - Inventory organization produces suggestions by default. /organize food is a separate owner-requested action that moves exactly one ordinary-food stack from the main inventory into an empty hotbar slot, never swaps with an occupied slot, never drops items, and verifies the resulting slots.
-- The AI can validate and preview a blueprint of up to 256 safe blocks, check inventory shortages, and require owner approval. It does not place blocks yet.
+- The AI can validate and preview a blueprint of up to 256 safe blocks. Actual building is restricted to batches of 1–16 blocks, queued for explicit approval, then separately triggered with `/run <task-id>`. Preflight refuses non-air target blocks, unknown registry entries, insufficient block stacks, targets outside 4.5-block reach, and missing placement support. Each placement is verified; a failed batch stops immediately and already placed blocks are not rolled back.
 - Hunger is monitored. When enabled, Help Mode may eat common food found in the hotbar.
 - Golden apples and enchanted golden apples are protected/rare items and are never automatically consumed by Help Mode.
 - Potions with unknown effects, combat weapons/projectiles, dangerous buckets, and unapproved block placement are not activated by Help Mode.
 - Item advice distinguishes ordinary food, rare/protected items, equipment, potions, blocks, combat items, and hazardous items. Potion advice now inspects exposed legacy NBT / modern component metadata and reports recognized potion identifiers or custom effect IDs; it does not translate unknown numeric effect IDs, infer server behavior, drink, or throw potions. Missing or partial metadata remains unknown and all potion use stays disabled.
 - Common food in the main inventory is not moved automatically; the owner must explicitly request /organize food or ask the bot to move ordinary food to the hotbar.
 - Persistent memory is stored as bounded JSONL in memory/help-memory.jsonl; only explicit owner requests create notes, and obvious credentials/secrets are rejected.
-- The task planner validates permissions, supports approval/cancellation, serializes execution, and requires a verified postcondition before marking a task complete. Verified executors are wired for equipment, safe crafting, and one-stack food organization; building and navigation handlers remain pending.
-- Building, chest transfers, dropping items, and navigation are not enabled yet. Crafting is limited to recipes with fully identified, non-protected ingredients.
+- The task planner validates permissions, supports approval/cancellation, serializes execution, and requires a verified postcondition before marking a task complete. Verified executors are wired for equipment, safe crafting, one-stack food organization, and separately approved blueprint placement; navigation handlers remain pending.
+- Chest transfers, dropping items, and navigation are not enabled yet. Crafting is limited to recipes with fully identified, non-protected ingredients. Build placement requires a second explicit run action after approval.
 - The emergency stop cancels queued/active task records and releases movement controls. It cannot roll back a Minecraft action packet already sent to the server; an in-flight craft or inventory transaction may still finish.
 
 ## Configuration
