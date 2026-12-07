@@ -8,6 +8,8 @@ const { MemoryStore, MEMORY_TYPES } = require('./memory');
 const { planCrafting } = require('./crafting');
 const { recommendToolForBlock, recommendToolForTask } = require('./toolAdvisor');
 const { createWorldSnapshot, nearbyEntities, nearbyBlockGroups } = require('./worldAwareness');
+const { planInventoryOrganization } = require('./organization');
+const { validateBlueprint, previewBlueprint } = require('./blueprint');
 
 function createHelpMode(options = {}) {
     const queue = new TaskQueue({ maxTasks: options.maxTasks });
@@ -47,5 +49,8 @@ module.exports = {
     createWorldSnapshot,
     nearbyEntities,
     nearbyBlockGroups,
+    planInventoryOrganization,
+    validateBlueprint,
+    previewBlueprint,
     createHelpMode
 };
