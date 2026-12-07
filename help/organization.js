@@ -146,6 +146,8 @@ function isExplicitFoodOrganizationRequest(message) {
 }
 
 
+const FIXED_SORT_CATEGORIES = new Set(['armor', 'tool', 'weapon', 'projectile', 'potion']);
+
 const CATEGORY_ORDER = Object.freeze({
     food: 0, tool: 1, armor: 2, block: 3, potion: 4, projectile: 5,
     weapon: 6, other: 7, unknown: 8
@@ -165,7 +167,7 @@ function planInventorySorting(snapshot) {
     const movableSlots = [];
     for (let slot = 9; slot <= 35; slot++) {
         const item = bySlot.get(slot);
-        if (!item || !item.protected) movableSlots.push(slot);
+        if (!item || (!item.protected && !FIXED_SORT_CATEGORIES.has(item.category))) movableSlots.push(slot);
     }
     const entries = movableSlots.map(slot => bySlot.get(slot)).filter(Boolean)
         .sort(compareInventoryItems);
@@ -185,7 +187,7 @@ function planInventorySorting(snapshot) {
         movableSlots,
         protectedSlots: snapshot.items.filter(item => item.protected && item.slot >= 9 && item.slot <= 35)
             .map(item => ({ slot: item.slot, name: item.name, count: item.count })),
-        targetOrder: entries.map(item => ({ name: item.name, count: item.count, category: item.category })),
+        targetOrder: entries.map(item => ({ name: item.name, count: item.count, category: item.category, ...(Number.isInteger(item.type) ? { type: item.type } : {}), ...(Number.isInteger(item.metadata) ? { metadata: item.metadata } : {}) })),
         requiresEmptyTemporarySlot: changed,
         actionsTaken: false
     };
@@ -206,7 +208,8 @@ async function sortInventorySafely(bot) {
     const moves = [];
     const same = (actual, expected) => (!actual && !expected) || Boolean(actual && expected &&
         actual.name === expected.name && actual.count === expected.count &&
-        (expected.type === undefined || actual.type === undefined || actual.type === expected.type));
+        (expected.type === undefined || actual.type === expected.type) &&
+        (expected.metadata === undefined || actual.metadata === expected.metadata));
     async function move(from, to, expected) {
         await bot.moveSlotItem(from, to);
         const actual = slots[to] ? { name: slots[to].name, count: slots[to].count, type: slots[to].type } : null;
@@ -225,7 +228,8 @@ async function sortInventorySafely(bot) {
             const sourceSlot = movableSlots.slice(index + 1).find(slot => {
                 const item = slots[slot];
                 return item && item.name === expected.name && item.count === expected.count &&
-                    (expected.type === undefined || item.type === expected.type);
+                    (expected.type === undefined || item.type === expected.type) &&
+                    (expected.metadata === undefined || item.metadata === expected.metadata);
             });
             if (sourceSlot === undefined) {
                 throw new Error('The expected sorted stack could not be located; sorting stopped.');
@@ -251,7 +255,9 @@ async function sortInventorySafely(bot) {
 
     const verified = desired.every((expected, index) => {
         const actual = slots[movableSlots[index]];
-        return Boolean(actual && actual.name === expected.name && actual.count === expected.count);
+        return Boolean(actual && actual.name === expected.name && actual.count === expected.count &&
+            (expected.type === undefined || actual.type === expected.type) &&
+            (expected.metadata === undefined || actual.metadata === expected.metadata));
     }) && movableSlots.slice(desired.length).every(slot => !slots[slot]);
     const protectedSlotsUnchanged = plan.protectedSlots.every(item =>
         slots[item.slot]?.name === item.name && slots[item.slot]?.count === item.count);
