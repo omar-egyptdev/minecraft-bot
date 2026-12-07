@@ -19,6 +19,7 @@ Help Mode is a separate behavior profile inside the existing bot. Fight Mode rem
 | `/item <name>` | Assess safe item-specific use without activating it |
 | `/around` | Inspect nearby entities, workstations, storage, ores, and hazards |
 | `/organize` | Suggest safe inventory organization without moving items |
+| `/organize food` | Move one ordinary food stack into an empty hotbar slot after an explicit request |
 | `/tasks` | List active Help Mode tasks |
 | `/approve <task-id>` | Approve a pending task |
 | `/cancel <task-id>` | Cancel a task |
@@ -37,7 +38,7 @@ The owner can also send `mode help`, `mode fight`, `inventory`, or `survival` in
 - Recipe planning checks registry recipes, current ingredients, and nearby crafting-table requirements. `/craft` executes only after an explicit owner request, selects a recipe with verifiable ingredient metadata, blocks protected/rare ingredients, and verifies the inventory increase. If ingredient metadata is missing or unknown, crafting fails closed.
 - Tool advice recommends a suitable pickaxe, axe, shovel, or hoe based on a known block category or task.
 - Nearby-world inspection is a bounded local scan of visible entities and selected block groups, not a full map.
-- Inventory organization produces suggestions only; it does not move or drop items.
+- Inventory organization produces suggestions by default. `/organize food` is a separate owner-requested action that moves exactly one ordinary-food stack from the main inventory into an empty hotbar slot, never swaps with an occupied slot, never drops items, and verifies the resulting slots.
 - The AI can validate and preview a blueprint of up to 256 safe blocks, check inventory shortages, and require owner approval. It does not place blocks yet.
 - Hunger is monitored. When enabled, Help Mode may eat common food found in the hotbar.
 - Golden apples and enchanted golden apples are treated as protected/rare items and are never automatically consumed by Help Mode.
