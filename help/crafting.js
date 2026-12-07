@@ -163,7 +163,7 @@ function inspectRecipeInputs(bot, recipe) {
     return { safe: true, ingredients };
 }
 
-async function executeCrafting(bot, itemName, requestedCount = 1) {
+async function executeCrafting(bot, itemName, requestedCount = 1, options = {}) {
     if (!bot || !bot.inventory || typeof bot.craft !== 'function') {
         return { ok: false, verified: false, reason: 'Crafting execution APIs are unavailable.' };
     }
@@ -185,7 +185,7 @@ async function executeCrafting(bot, itemName, requestedCount = 1) {
     let approvalRequired = null;
     for (const recipe of recipes) {
         const inspection = inspectRecipeInputs(bot, recipe);
-        if (inspection.safe) {
+        if (inspection.safe || (inspection.requiresApproval && options.allowProtectedIngredients === true)) {
             selectedRecipe = recipe;
             selectedInputs = inspection;
             break;
@@ -230,6 +230,7 @@ async function executeCrafting(bot, itemName, requestedCount = 1) {
         expectedMinimum: requiredOutput,
         craftApplications,
         ingredients: selectedInputs.ingredients,
+        protectedItemsUsed: selectedInputs.protectedItems || [],
         reason: verified
             ? 'Crafting completed and the resulting inventory increase was verified.'
             : 'Craft call completed, but the expected inventory increase could not be verified.'
