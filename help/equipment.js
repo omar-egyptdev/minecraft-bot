@@ -17,8 +17,12 @@ const DESTINATION_BY_ROLE = Object.freeze({
 });
 
 function findInventoryItemAt(bot, slot) {
+    if (typeof bot?.inventory?.items === 'function') {
+        const item = bot.inventory.items().find(entry => entry && entry.slot === slot);
+        if (item) return item;
+    }
     const item = bot?.inventory?.slots?.[slot];
-    return item || null;
+    return item ? { ...item, slot } : null;
 }
 
 function getEquippedItem(bot, destination) {
@@ -51,15 +55,14 @@ async function equipBestItem(bot, role) {
         return { ok: false, verified: false, role, destination, reason: 'No matching item is available.' };
     }
 
+    const currentlyEquipped = getEquippedItem(bot, destination);
+    if (currentlyEquipped && currentlyEquipped.name === recommendation.name) {
+        return { ok: true, verified: true, alreadyEquipped: true, role, destination, item: recommendation.name };
+    }
+
     const item = findInventoryItemAt(bot, recommendation.slot);
     if (!item || item.name !== recommendation.name) {
         return { ok: false, verified: false, role, destination, reason: 'The recommended inventory slot changed; refresh the inventory snapshot.' };
-    }
-
-    const currentlyEquipped = getEquippedItem(bot, destination);
-    if (currentlyEquipped && currentlyEquipped.name === item.name &&
-        (destination !== 'hand' || currentlyEquipped.slot === item.slot)) {
-        return { ok: true, verified: true, alreadyEquipped: true, role, destination, item: item.name };
     }
 
     try {
