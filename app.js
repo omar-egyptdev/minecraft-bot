@@ -380,7 +380,7 @@ function explainProtocolMismatch(error) {
         '           can speak a different protocol than the plain release. Use the exact version the server reports.',
         '        3) This project uses the @wp2508/mineflayer fork, whose package currently lists support through 26.3.',
         '           If auto-detection is wrong, set BOT_VERSION to the exact server/proxy protocol version.',
-        '        4) ViaVersion/ViaBackwards only help if the matching plugins are installed and support both versions; verify in-game.
+        '        4) ViaVersion/ViaBackwards only help if the matching plugins are installed and support both versions; verify in-game.',
         '      Auto-reconnect turns off after a second identical failure.'
     ].join('\n'));
 }
