@@ -12,7 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const { createRequire } = require('module');
 const { uIOhook, UiohookKey } = require('uiohook-napi');
-const { createHelpMode, createInventorySnapshot, recommendEquipment, assessSurvival, MemoryStore, planCrafting, recommendToolForBlock, recommendToolForTask } = require('./help');
+const { createHelpMode, createInventorySnapshot, recommendEquipment, assessSurvival, MemoryStore, planCrafting, recommendToolForBlock, recommendToolForTask, createWorldSnapshot } = require('./help');
 
 // ============================================
 // CONFIGURATION (.env)
@@ -1230,6 +1230,17 @@ function printToolAdvice(kind, value) {
     console.log('=================================');
 }
 
+function printAround() {
+    if (!spawned || !bot || !bot.entity) {
+        log('[WORLD] Bot is not connected.');
+        return;
+    }
+    const snapshot = createWorldSnapshot(bot);
+    console.log('\n========== NEARBY WORLD ==========');
+    console.log(JSON.stringify(snapshot, null, 2));
+    console.log('==================================');
+}
+
 function printMemory() {
     const records = helpMemory.recent(20);
     console.log('\n========== HELP MODE MEMORY ==========');
@@ -1371,6 +1382,18 @@ const AI_TOOLS = [
     {
         type: 'function',
         function: {
+            name: 'inspect_surroundings',
+            description: 'Inspect nearby visible players, mobs, workstations, storage, ores, and hazards. This is a bounded local scan, not a full map.',
+            parameters: {
+                type: 'object',
+                properties: { max_distance: { type: 'integer', minimum: 4, maximum: 32 } },
+                additionalProperties: false
+            }
+        }
+    },
+    {
+        type: 'function',
+        function: {
             name: 'select_hotbar_slot',
             description: 'Select one of the nine Minecraft hotbar slots. Slot is 1 through 9, matching keyboard keys 1 through 9.',
             parameters: {
@@ -1487,7 +1510,7 @@ function buildSystemPrompt() {
             'You are the helpful assistant AI inside a Minecraft Mineflayer bot.',
             'The bot is currently in Help Mode, not Fight Mode.',
             'Never attack, chase, or use combat actions. Do not use ender pearls or generic item activation.',
-            'You may inspect the full inventory, recommend equipment, assess health/hunger, plan recipes, and recommend tools for blocks or tasks.',
+            'You may inspect the full inventory, recommend equipment, assess health/hunger, plan recipes, recommend tools, and inspect nearby entities and blocks.',
             'Recipe plans are read-only: never claim an item was crafted from a plan.',
             'Common food may be eaten automatically only when HELP_AUTO_EAT is enabled; never consume golden apples or other rare items automatically.',
             'Use persistent memory only for owner-approved notes. Only save a note when the owner explicitly asks you to remember it; never store credentials, passwords, tokens, or secrets.',
@@ -1617,7 +1640,7 @@ async function executeAiTool(name, args = {}, fromOwner = true, ownerMessage = n
     if (currentMode !== 'help' && ['recall_memory', 'remember_note'].includes(name)) {
         return { ok: false, message: 'Persistent Help Mode memory is only available in Help Mode.' };
     }
-    if (currentMode === 'help' && !['get_game_state', 'get_inventory', 'recommend_equipment', 'assess_survival', 'recall_memory', 'remember_note', 'plan_crafting', 'recommend_tool', 'look_at_player', 'send_owner_message'].includes(name)) {
+    if (currentMode === 'help' && !['get_game_state', 'get_inventory', 'recommend_equipment', 'assess_survival', 'recall_memory', 'remember_note', 'plan_crafting', 'recommend_tool', 'inspect_surroundings', 'look_at_player', 'send_owner_message'].includes(name)) {
         return { ok: false, message: `${name} is not enabled in Help Mode yet. This action is blocked until its safe Help Mode handler is available.` };
     }
     if (!spawned || !bot.entity) return { ok: false, message: 'Bot is not connected.' };
@@ -1652,6 +1675,9 @@ async function executeAiTool(name, args = {}, fromOwner = true, ownerMessage = n
             if (args.task_description) return recommendToolForTask(args.task_description, inventoryItems, recommendEquipment);
             return { ok: false, reason: 'Provide a block_name or task_description.' };
         }
+
+        case 'inspect_surroundings':
+            return createWorldSnapshot(bot, { maxDistance: args.max_distance || 16, countPerGroup: 3 });
 
         case 'recall_memory':
             return { records: helpMemory.recent(args.limit || 10) };
@@ -1753,7 +1779,7 @@ async function runAiRequest(reason, ownerMessage = null) {
         ];
 
         const fromOwner = Boolean(ownerMessage);
-        const helpAllowedTools = new Set(['get_game_state', 'get_inventory', 'recommend_equipment', 'assess_survival', 'recall_memory', 'remember_note', 'plan_crafting', 'recommend_tool', 'look_at_player', 'send_owner_message']);
+        const helpAllowedTools = new Set(['get_game_state', 'get_inventory', 'recommend_equipment', 'assess_survival', 'recall_memory', 'remember_note', 'plan_crafting', 'recommend_tool', 'inspect_surroundings', 'look_at_player', 'send_owner_message']);
         const toolList = currentMode === 'help'
             ? AI_TOOLS.filter(tool => helpAllowedTools.has(tool.function.name))
             : (fromOwner
@@ -1952,6 +1978,13 @@ function handleOwnerMessage(message) {
         }
         return;
     }
+    if (/^around$/i.test(content)) {
+        const world = createWorldSnapshot(bot);
+        const entities = world.nearbyEntities.map(entity => entity.name + ' (' + entity.distance + 'm)').join(', ');
+        const blocks = Object.entries(world.nearbyBlocks).flatMap(([group, found]) => found.map(block => group + ': ' + block.name)).join(', ');
+        sendOwnerMessage('Nearby: ' + (entities || 'no nearby entities') + '; blocks: ' + (blocks || 'none found'));
+        return;
+    }
     if (/^memory$/i.test(content)) {
         const notes = helpMemory.recent(3).map(record => record.content).join(' | ');
         sendOwnerMessage(notes ? `Recent memory: ${notes}` : 'No saved Help Mode memories yet.');
@@ -2041,6 +2074,7 @@ function printHelp() {
 /recipe <item> [count]  Check recipe and available ingredients (no crafting)
 /tool block <name>  Recommend a tool for a block
 /tool task <text>   Recommend a tool for a task
+/around              Inspect nearby entities, blocks, and hazards
 /memory              Show recent persistent Help Mode notes
 /remember <text>     Save an owner-approved note in Help Mode
 /control             Enable keyboard control mode
@@ -2093,6 +2127,7 @@ function sendCommand(command) {
     if (normalized === 'gear') return printEquipmentRecommendations();
     if (normalized === 'survival') return printSurvivalAssessment();
     if (normalized === 'memory') return printMemory();
+    if (normalized === 'around') return printAround();
     if (normalized.startsWith('recipe ')) {
         const parts = value.replace(/^\/?recipe\s+/i, '').trim().split(/\s+/);
         const count = /^\d+$/.test(parts[parts.length - 1]) ? Number(parts.pop()) : 1;
