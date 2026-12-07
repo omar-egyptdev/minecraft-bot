@@ -201,62 +201,48 @@ async function sortInventorySafely(bot) {
     if (!plan.available) return { ok: false, verified: false, reason: plan.reason };
     if (!plan.sortable) return { ok: true, verified: true, moved: 0, reason: 'Inventory is already in the requested category/name order.' };
 
-    const temporarySlot = [];
-    for (let slot = 9; slot <= 35; slot++) {
-        if (!slots[slot]) temporarySlot.push(slot);
-    }
-    if (!temporarySlot.length) {
-        return { ok: false, verified: false, reason: 'No empty main-inventory slot is available as a safe swap buffer. Nothing was moved.' };
-    }
-    const buffer = temporarySlot[0];
     const movableSlots = plan.movableSlots;
-    const original = new Map(movableSlots.map(slot => [slot, slots[slot] ? {
-        name: slots[slot].name, count: slots[slot].count, type: slots[slot].type
-    } : null]));
     const desired = plan.targetOrder;
     const moves = [];
-    const same = (a, b) => (!a && !b) || Boolean(a && b && a.name === b.name &&
-        a.count === b.count && (a.type === undefined || b.type === undefined || a.type === b.type));
-    const matches = (slot, expected) => same(slots[slot] ? {
-        name: slots[slot].name, count: slots[slot].count, type: slots[slot].type
-    } : null, expected);
-
-    async function move(from, to, expectedAtDestination) {
+    const same = (actual, expected) => (!actual && !expected) || Boolean(actual && expected &&
+        actual.name === expected.name && actual.count === expected.count &&
+        (expected.type === undefined || actual.type === undefined || actual.type === expected.type));
+    async function move(from, to, expected) {
         await bot.moveSlotItem(from, to);
-        if (!matches(to, expectedAtDestination) || slots[from]) {
+        const actual = slots[to] ? { name: slots[to].name, count: slots[to].count, type: slots[to].type } : null;
+        if (!same(actual, expected) || slots[from]) {
             throw new Error('Inventory move could not be verified; stopped before further changes.');
         }
         moves.push({ from, to });
     }
 
     try {
-        for (let index = 0; index < movableSlots.length; index++) {
+        for (let index = 0; index < desired.length; index++) {
             const targetSlot = movableSlots[index];
-            const expected = desired[index] || null;
-            if (matches(targetSlot, expected)) continue;
-            if (!expected) {
-                const sourceSlot = movableSlots.slice(index + 1).find(slot => matches(slot, null) === false &&
-                    slots[slot]?.name === undefined);
-                if (!sourceSlot) continue;
-            }
+            const expected = desired[index];
+            const targetItem = slots[targetSlot];
+            if (same(targetItem, expected)) continue;
             const sourceSlot = movableSlots.slice(index + 1).find(slot => {
                 const item = slots[slot];
-                return expected && item && item.name === expected.name && item.count === expected.count &&
+                return item && item.name === expected.name && item.count === expected.count &&
                     (expected.type === undefined || item.type === expected.type);
             });
-            if (!sourceSlot) {
-                if (!expected && !slots[targetSlot]) continue;
-                throw new Error('The expected sorted stack could not be located; no further moves were made.');
+            if (sourceSlot === undefined) {
+                throw new Error('The expected sorted stack could not be located; sorting stopped.');
             }
             const sourceItem = slots[sourceSlot];
-            const targetItem = slots[targetSlot];
-            if (targetItem) {
-                if (slots[buffer]) throw new Error('Temporary inventory buffer is no longer empty.');
-                await move(targetSlot, buffer, { name: targetItem.name, count: targetItem.count, type: targetItem.type });
-                await move(sourceSlot, targetSlot, { name: sourceItem.name, count: sourceItem.count, type: sourceItem.type });
-                await move(buffer, sourceSlot, { name: targetItem.name, count: targetItem.count, type: targetItem.type });
+            const sourceExpected = { name: sourceItem.name, count: sourceItem.count, type: sourceItem.type };
+            if (!targetItem) {
+                await move(sourceSlot, targetSlot, sourceExpected);
             } else {
-                await move(sourceSlot, targetSlot, { name: sourceItem.name, count: sourceItem.count, type: sourceItem.type });
+                const buffer = movableSlots.find(slot => slot !== targetSlot && slot !== sourceSlot && !slots[slot]);
+                if (buffer === undefined) {
+                    throw new Error('No empty main-inventory slot is available as a safe swap buffer. Nothing further was moved.');
+                }
+                const targetExpected = { name: targetItem.name, count: targetItem.count, type: targetItem.type };
+                await move(targetSlot, buffer, targetExpected);
+                await move(sourceSlot, targetSlot, sourceExpected);
+                await move(buffer, sourceSlot, targetExpected);
             }
         }
     } catch (error) {
@@ -264,22 +250,20 @@ async function sortInventorySafely(bot) {
     }
 
     const verified = desired.every((expected, index) => {
-        const slot = movableSlots[index];
-        const actual = slots[slot];
-        return expected
-            ? Boolean(actual && actual.name === expected.name && actual.count === expected.count)
-            : !actual;
-    });
+        const actual = slots[movableSlots[index]];
+        return Boolean(actual && actual.name === expected.name && actual.count === expected.count);
+    }) && movableSlots.slice(desired.length).every(slot => !slots[slot]);
+    const protectedSlotsUnchanged = plan.protectedSlots.every(item =>
+        slots[item.slot]?.name === item.name && slots[item.slot]?.count === item.count);
     return {
-        ok: verified,
-        verified,
+        ok: verified && protectedSlotsUnchanged,
+        verified: verified && protectedSlotsUnchanged,
         moved: moves.length,
         moves,
-        protectedSlotsUnchanged: plan.protectedSlots.every(item =>
-            slots[item.slot]?.name === item.name && slots[item.slot]?.count === item.count),
-        reason: verified
+        protectedSlotsUnchanged,
+        reason: verified && protectedSlotsUnchanged
             ? 'Ordinary main-inventory stacks were sorted by category and name. Protected stacks, armor, and hotbar were left untouched.'
-            : 'Sorting stopped because the final inventory order could not be verified.'
+            : 'Sorting stopped because the final inventory order or protected-slot invariant could not be verified.'
     };
 }
 
