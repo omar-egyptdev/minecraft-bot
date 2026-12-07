@@ -35,7 +35,7 @@ test('equipment advisor selects the strongest available gear by material tier', 
     assert.equal(result.head.name, 'diamond_helmet');
     assert.equal(result.head.slot, 13);
     assert.equal(result.pickaxe.name, 'diamond_pickaxe');
-    assert.equal(result.boots, null);
+    assert.equal(result.feet, null);
 });
 
 test('inventory snapshot includes armor and storage but excludes crafting slots', () => {
