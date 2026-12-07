@@ -9,6 +9,7 @@ function makeBot(options = {}) {
     slots[5] = { name: 'iron_helmet', count: 1, slot: 5 };
     slots[10] = { name: 'diamond_helmet', count: 1, slot: 10 };
     slots[36] = { name: 'diamond_sword', count: 1, slot: 36 };
+    slots[37] = { name: 'iron_pickaxe', count: 1, slot: 37 };
     const bot = {
         entity: {},
         inventory: { slots },
@@ -40,12 +41,12 @@ test('equipment helper equips the strongest available item and verifies it', asy
     assert.equal(result.item, 'diamond_helmet');
 });
 
-test('equipment helper equips a recommended tool into the hand', async () => {
+test('equipment helper equips a recommended non-combat tool into the hand', async () => {
     const bot = makeBot();
-    const result = await equipBestItem(bot, 'sword');
+    const result = await equipBestItem(bot, 'pickaxe');
     assert.equal(result.ok, true);
     assert.equal(result.destination, 'hand');
-    assert.equal(result.item, 'diamond_sword');
+    assert.equal(result.item, 'iron_pickaxe');
 });
 
 test('equipment helper rejects missing roles, items, and unavailable APIs', async () => {
