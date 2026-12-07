@@ -78,7 +78,6 @@ test('food organization requires explicit positive owner intent', () => {
     assert.equal(isExplicitFoodOrganizationRequest('show me my food'), false);
 });
 
-const { moveCommonFoodToHotbar, isExplicitFoodOrganizationRequest } = require('../help/organization');
 
 test('food organization moves exactly one common stack into an empty hotbar slot and verifies it', async () => {
     const slots = Array(46).fill(null);
