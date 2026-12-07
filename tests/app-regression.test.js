@@ -96,3 +96,11 @@ test('task approvals and cancellations require explicit owner intent and task ID
     assert.match(app, /normalized\.startsWith\('approve '\)/);
     assert.match(app, /normalized\.startsWith\('cancel '\)/);
 });
+
+test('equipment changes require explicit owner intent and verified task execution', () => {
+    assert.match(app, /name: 'equip_best_item'/);
+    assert.match(app, /!fromOwner \|\| !isExplicitEquipRequest\(ownerMessage\)/);
+    assert.match(app, /helpMode\.planTask\([\s\S]*?ACTIONS\.EQUIP_ITEM/);
+    assert.match(app, /verified: result\.verified === true/);
+    assert.match(app, /normalized\.startsWith\('equip '\)/);
+});
