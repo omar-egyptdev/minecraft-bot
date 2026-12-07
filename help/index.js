@@ -1,0 +1,33 @@
+'use strict';
+
+const { ACTIONS, DEFAULT_POLICY, authorizeAction } = require('./permissions');
+const { TaskQueue, TASK_STATES, TERMINAL_STATES } = require('./taskQueue');
+
+function createHelpMode(options = {}) {
+    const queue = new TaskQueue({ maxTasks: options.maxTasks });
+    const policy = { ...DEFAULT_POLICY, ...(options.policy || {}) };
+
+    return {
+        queue,
+        policy,
+        authorize(action, context) {
+            return authorizeAction(action, context, policy);
+        },
+        emergencyStop(reason = 'Help Mode emergency stop.') {
+            queue.stop(reason);
+        },
+        resume() {
+            queue.resume();
+        }
+    };
+}
+
+module.exports = {
+    ACTIONS,
+    DEFAULT_POLICY,
+    authorizeAction,
+    TaskQueue,
+    TASK_STATES,
+    TERMINAL_STATES,
+    createHelpMode
+};
