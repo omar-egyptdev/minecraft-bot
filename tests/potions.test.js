@@ -79,8 +79,9 @@ test('approved potion consumption verifies the inventory decrease', async () => 
     slots[12] = { name: 'potion', type:  potionType(), count: 1, nbt: { potion: 'minecraft:healing' } };
     const bot = {
         inventory: { slots },
-        async equip(item, destination) { assert.equal(destination, 'hand'); },
-        async consume() { slots[12] = null; }
+        async equip(item, destination) { assert.equal(destination, 'hand'); bot.heldItem = item; },
+        async consume() { slots[12] = null; bot.heldItem = null; },
+        health: 15
     };
     const result = await useApprovedPotion(bot, 12, 'healing');
     assert.equal(result.ok, true);
