@@ -35,6 +35,23 @@ test('withdraw transfer verifies exact inventory increase and closes the contain
     assert.equal(slots[9].count, 4);
 });
 
+test('chest transfer refuses NBT-bearing stacks without exact metadata support', async () => {
+    const slots = Array(46).fill(null);
+    slots[9] = { name: 'stone', type: 1, count: 4, nbt: { custom: true } };
+    let opened = false;
+    const bot = {
+        entity: { position: { distanceTo: () => 1 } },
+        inventory: { slots },
+        registry: { blocksByName: { chest: { id: 54 } }, itemsByName: { stone: { id: 1 } } },
+        findBlock: () => ({ name: 'chest', position: {} }),
+        async openContainer() { opened = true; }
+    };
+    const result = await executeChestTransfer(bot, { direction: 'deposit', itemName: 'stone', count: 1 });
+    assert.equal(result.ok, false);
+    assert.match(result.reason, /NBT\/component-bearing/);
+    assert.equal(opened, false);
+});
+
 test('deposit refuses insufficient inventory before opening a chest', async () => {
     let opened = false;
     const bot = {
