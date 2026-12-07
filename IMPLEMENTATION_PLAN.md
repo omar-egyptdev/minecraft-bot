@@ -2,7 +2,7 @@
 
 ## Project constraints
 
-- The current `app.js` header comment says Minecraft Java 1.8.9, but its runtime `BOT_VERSION` default and AI system prompt say 26.3; several chat comments still assume 1.8.9. Treat this as an existing configuration inconsistency and confirm the actual target server protocol before changing version settings or selecting navigation/item APIs.
+- The bot now defaults to `BOT_VERSION=auto` and uses the installed `@wp2508/mineflayer` fork, whose current package listing advertises 26.1, 26.2, and 26.3 support. The owner reports MineBerry supports clients up to 26.2 and may use ViaVersion/ViaBackwards; confirm the actual backend/proxy protocol before enabling pathfinding or other version-sensitive actions.
 - The installed `@wp2508/mineflayer` lockfile entry declares Node.js `>=22`; use Node.js 22 or newer for development and tests.
 
 - Preserve the existing Fight Mode and its combat behavior.
