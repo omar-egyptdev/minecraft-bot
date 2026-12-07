@@ -1,0 +1,32 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const app = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+
+test('existing Fight Mode remains the startup default', () => {
+    assert.match(app, /let currentMode = 'fight'/);
+    assert.match(app, /function pickCombatTarget\(/);
+    assert.match(app, /function attackEntity\(/);
+});
+
+test('Help Mode blocks autonomous combat and direct attack actions', () => {
+    assert.match(app, /if \(currentMode === 'help'\) \{[\s\S]{0,180}Attacking is disabled in Help Mode/);
+    assert.match(app, /if \(currentMode === 'help'\) \{[\s\S]{0,220}stopAutonomousMovement\(\);\s*return;/);
+    assert.match(app, /currentMode === 'help' && !\['get_game_state', 'look_at_player', 'send_owner_message'\]/);
+});
+
+test('Help Mode blocks unsupported pearls and generic held-item activation', () => {
+    assert.match(app, /if \(currentMode === 'help'\) return \{ ok: false, message: 'Ender pearl use is not enabled in Help Mode yet\.'/);
+    assert.match(app, /Generic held-item activation is disabled in Help Mode/);
+});
+
+test('both console and owner chat can switch modes', () => {
+    assert.match(app, /normalized === 'mode help'.*switchBotMode\('help'/);
+    assert.match(app, /normalized === 'mode fight'.*switchBotMode\('fight'/);
+    assert.match(app, /lower === 'mode help'.*switchBotMode\('help'/);
+    assert.match(app, /lower === 'mode fight'.*switchBotMode\('fight'/);
+});
