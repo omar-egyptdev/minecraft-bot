@@ -2439,7 +2439,7 @@ async function executeAiTool(name, args = {}, fromOwner = true, ownerMessage = n
         }
 
         case 'stop_following_owner':
-            if (!fromOwner || !/\b(?:stay|stop following|unfollow)\b/i.test(String(ownerMessage || ''))) {
+            if (!fromOwner || !/\b(?:stop following|unfollow|stay here|stay put)\b/i.test(String(ownerMessage || ''))) {
                 return { ok: false, message: 'An explicit owner request to stop following is required.' };
             }
             followOwner = false;
