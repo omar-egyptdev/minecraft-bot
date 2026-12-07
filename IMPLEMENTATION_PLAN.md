@@ -100,7 +100,7 @@
 - Stage 4 provides read-only recipe planning, block/task tool recommendations, and owner-requested crafting for recipes with fully identified non-protected ingredients. Unknown recipe inputs and protected/rare ingredients fail closed; a separate rare-ingredient approval workflow remains future work.
 - The first Stage 5 slice provides bounded nearby entity/block/hazard observations. Navigation and pathfinding are still pending.
 - Stage 6 provides inventory organization suggestions, a bounded validated blueprint preview, and an explicit one-stack ordinary-food move into an empty hotbar slot with post-move verification. General sorting and block placement remain pending.
-- Stage 7 provides a permission-aware task planner, explicit owner approval/cancellation, serialized execution, and verified completion. Verified equipment execution is connected; crafting, navigation, building, and inventory-transfer handlers are still pending.
+- Stage 7 provides a permission-aware task planner, explicit owner approval/cancellation, serialized execution, and verified completion. Verified equipment, safe crafting, and ordinary-food organization handlers are connected; navigation and building handlers remain pending.
 - See `HELP_MODE.md` for current commands, configuration, and limitations.
 
 ## Definition of done
