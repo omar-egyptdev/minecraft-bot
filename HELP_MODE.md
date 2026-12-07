@@ -13,6 +13,7 @@ Help Mode is a separate behavior profile inside the existing bot. Fight Mode rem
 | `/survival` | Print health, hunger, food, and rare-healing assessment |
 | `/item <name>` | Check whether an exact inventory item is safe to use |
 | `/recipe <item> [count]` | Check recipe availability and current ingredients; does not craft |
+| `/craft <item> [count]` | Craft a requested item using safe, identified ingredients |
 | `/tool block <name>` | Recommend a tool for a block |
 | `/tool task <text>` | Recommend a tool for a task |
 | `/item <name>` | Assess safe item-specific use without activating it |
@@ -33,7 +34,7 @@ The owner can also send `mode help`, `mode fight`, `inventory`, or `survival` in
 - Help Mode blocks autonomous combat, player chasing, ender pearls, and generic held-item activation.
 - Inventory inspection is read-only.
 - Equipment advice ranks available armor and tools by material tier. `/equip <role>` can equip the best available item after an explicit owner request and verifies the resulting equipment slot.
-- Recipe planning checks registry recipes, current ingredients, and nearby crafting-table requirements. It is read-only; no items are crafted yet.
+- Recipe planning checks registry recipes, current ingredients, and nearby crafting-table requirements. `/craft` executes only after an explicit owner request, selects a recipe with verifiable ingredient metadata, blocks protected/rare ingredients, and verifies the inventory increase. If ingredient metadata is missing or unknown, crafting fails closed.
 - Tool advice recommends a suitable pickaxe, axe, shovel, or hoe based on a known block category or task.
 - Nearby-world inspection is a bounded local scan of visible entities and selected block groups, not a full map.
 - Inventory organization produces suggestions only; it does not move or drop items.
@@ -46,7 +47,7 @@ The owner can also send `mode help`, `mode fight`, `inventory`, or `survival` in
 - Common food in the main inventory is reported but is not moved into the hotbar automatically.
 - Persistent memory is stored as bounded JSONL in `memory/help-memory.jsonl`; only explicit owner requests create notes, and obvious credentials/secrets are rejected.
 - The task planner validates permissions, supports approval/cancellation, serializes execution, and requires a verified postcondition before marking a task complete. No gameplay task executor is wired for crafting/building/navigation yet.
-- Crafting, building, chest transfers, dropping items, and navigation are not enabled yet.
+- Building, chest transfers, dropping items, and navigation are not enabled yet. Crafting is limited to recipes with fully identified, non-protected ingredients.
 - The emergency stop cancels queued Help Mode tasks and releases movement controls.
 
 ## Configuration
