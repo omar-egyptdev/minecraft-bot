@@ -2,6 +2,9 @@
 
 ## Project constraints
 
+- The current `app.js` header comment says Minecraft Java 1.8.9, but its runtime `BOT_VERSION` default and AI system prompt say 26.3; several chat comments still assume 1.8.9. Treat this as an existing configuration inconsistency and confirm the actual target server protocol before changing version settings or selecting navigation/item APIs.
+- The installed `@wp2508/mineflayer` lockfile entry declares Node.js `>=22`; use Node.js 22 or newer for development and tests.
+
 - Preserve the existing Fight Mode and its combat behavior.
 - Keep the project CommonJS.
 - Target the existing `@wp2508/mineflayer` dependency; do not add a competing Mineflayer/protocol package.
