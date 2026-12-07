@@ -12,7 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const { createRequire } = require('module');
 const { uIOhook, UiohookKey } = require('uiohook-napi');
-const { createHelpMode, createInventorySnapshot, recommendEquipment, assessSurvival, MemoryStore, planCrafting, recommendToolForBlock, recommendToolForTask, createWorldSnapshot, planInventoryOrganization, previewBlueprint, equipBestItem, isExplicitEquipRequest, recommendHelpEquipment, assessItemUse, executeCrafting, isExplicitCraftRequest, moveCommonFoodToHotbar, isExplicitFoodOrganizationRequest, validateBuildEnvironment, placeBlueprintBatch, MAX_BUILD_PLACEMENTS, ACTIONS } = require('./help');
+const { createHelpMode, createInventorySnapshot, recommendEquipment, assessSurvival, MemoryStore, planCrafting, inspectCraftingApproval, recommendToolForBlock, recommendToolForTask, createWorldSnapshot, planInventoryOrganization, previewBlueprint, equipBestItem, isExplicitEquipRequest, recommendHelpEquipment, assessItemUse, executeCrafting, isExplicitCraftRequest, moveCommonFoodToHotbar, isExplicitFoodOrganizationRequest, validateBuildEnvironment, placeBlueprintBatch, MAX_BUILD_PLACEMENTS, ACTIONS } = require('./help');
 
 // ============================================
 // CONFIGURATION (.env)
@@ -1252,6 +1252,16 @@ async function executeCraftTask(itemName, count = 1) {
     if (helpMode.queue.list({ includeTerminal: false }).length) {
         return { ok: false, reason: 'Another Help Mode task is pending; finish or cancel it first.' };
     }
+    const rareCheck = inspectCraftingApproval(bot, itemName, count);
+    if (!rareCheck.ok && rareCheck.requiresApproval) {
+        return helpMode.planTask({
+            action: ACTIONS.USE_RARE_ITEM,
+            description: 'Craft ' + count + ' ' + itemName + ' using protected/rare ingredients (explicit approval required)',
+            payload: { kind: 'craft', itemName, count, protectedItems: rareCheck.protectedItems || [] }
+        }, { ownerRequested: true });
+    }
+    if (!rareCheck.ok) return { ok: false, reason: rareCheck.reason };
+
     const authorization = helpMode.authorize(ACTIONS.CRAFT_ITEM, { ownerRequested: true });
     if (!authorization.allowed) return { ok: false, reason: authorization.reason };
 
@@ -1320,10 +1330,17 @@ async function runApprovedTask(taskId) {
     if (!spawned || !bot?.entity) return { ok: false, reason: 'Bot is not connected.' };
     const task = helpMode.queue.get(taskId);
     if (!task || task.state !== 'queued') return { ok: false, reason: 'Task must be approved and queued before it can run.' };
-    if (task.type !== ACTIONS.BUILD) return { ok: false, reason: 'No safe executor is registered for this approved task type yet.' };
+    if (![ACTIONS.BUILD, ACTIONS.USE_RARE_ITEM].includes(task.type)) {
+        return { ok: false, reason: 'No safe executor is registered for this approved task type yet.' };
+    }
     return helpMode.executeNextTask({
         [ACTIONS.BUILD]: async payload => {
             const result = await placeBlueprintBatch(bot, payload.blueprint, payload.origin);
+            return { ...result, verified: result.verified === true };
+        },
+        [ACTIONS.USE_RARE_ITEM]: async payload => {
+            if (payload.kind !== 'craft') return { ok: false, verified: false, reason: 'Unsupported rare-item task.' };
+            const result = await executeCrafting(bot, payload.itemName, payload.count, { allowProtectedIngredients: true });
             return { ...result, verified: result.verified === true };
         }
     });
