@@ -42,6 +42,7 @@ class TaskQueue {
         if (!input || typeof input !== 'object' || typeof input.type !== 'string' || !input.type.trim()) {
             throw new TypeError('A task requires a non-empty type.');
         }
+        if (this.tasks.size >= this.maxTasks) this.pruneTerminal();
         if (this.tasks.size >= this.maxTasks) throw new Error('Task queue is full.');
 
         const id = this.nextId++;
@@ -120,7 +121,8 @@ class TaskQueue {
 
     cancel(id, reason = 'Cancelled by owner.') {
         const task = this.get(id);
-        if (!task || TERMINAL_STATES.has(task.state)) return task;
+        if (!task) throw new Error('Task not found.');
+        if (TERMINAL_STATES.has(task.state)) throw new Error('Task is already terminal.');
         return this.transition(id, TASK_STATES.CANCELLED, { error: reason });
     }
 
