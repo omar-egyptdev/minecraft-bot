@@ -66,9 +66,9 @@ function assessSurvival(state = {}, inventory = {}, policy = {}) {
         hungerStatus: food <= foodThreshold ? 'hungry' : 'satisfied',
         foodThreshold,
         foodAction,
-        selectedFood: foodAction === 'eat_common_food' || foodAction === 'request_food_approval' || foodAction === 'move_food_to_hotbar'
-            ? anyCommonFood
-            : null,
+        selectedFood: foodAction === 'eat_common_food'
+            ? hotbarFood
+            : (foodAction === 'request_food_approval' || foodAction === 'move_food_to_hotbar' ? anyCommonFood : null),
         requiresApproval,
         rareHealingRecommendation: health <= lowHealthThreshold && rareHealingItem
             ? { name: rareHealingItem.name, slot: rareHealingItem.slot, requiresApproval: true }
