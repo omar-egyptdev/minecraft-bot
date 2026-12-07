@@ -34,6 +34,6 @@ test('both console and owner chat can switch modes', () => {
 test('Help Mode emergency stop and resume have dedicated command aliases', () => {
     assert.match(app, /normalized === 'help stop'.*activateEmergencyStop/);
     assert.match(app, /normalized === 'help resume'.*deactivateEmergencyStop/);
-    assert.match(app, /lower === 'help stop'[\\s\\S]*?activateEmergencyStop/);
-    assert.match(app, /lower === 'help resume'[\\s\\S]*?deactivateEmergencyStop/);
+    assert.match(app, /lower === 'help stop'[\s\S]*?activateEmergencyStop/);
+    assert.match(app, /lower === 'help resume'[\s\S]*?deactivateEmergencyStop/);
 });
