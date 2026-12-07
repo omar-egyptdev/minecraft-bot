@@ -32,7 +32,7 @@ function getItemStack(bot, name) {
 }
 
 function isAir(block) {
-    return !block || block.name === 'air' || block.name === 'cave_air' || block.name === 'void_air';
+    return Boolean(block && (block.name === 'air' || block.name === 'cave_air' || block.name === 'void_air'));
 }
 
 function getSupport(bot, targetPosition, plannedPositions) {
@@ -47,7 +47,7 @@ function getSupport(bot, targetPosition, plannedPositions) {
     for (const direction of directions) {
         const position = targetPosition.plus(direction.offset);
         const block = bot.blockAt(position);
-        if (!isAir(block) && block.boundingBox === 'block') {
+        if (block && !isAir(block) && block.boundingBox === 'block') {
             return { block, face: direction.face, position };
         }
         if (plannedPositions.has(positionKey(position))) {
@@ -91,6 +91,7 @@ function validateBuildEnvironment(bot, blueprint, origin) {
         if (occupied.has(key)) return { ok: false, reason: 'Blueprint contains duplicate target coordinates.' };
         occupied.add(key);
         const existing = bot.blockAt(position);
+        if (!existing) return { ok: false, reason: 'Target block state is unavailable at ' + key + '; refusing placement.' };
         if (!isAir(existing)) {
             return { ok: false, reason: 'Refusing to overwrite existing ' + existing.name + ' at ' + key + '.' };
         }
@@ -119,8 +120,9 @@ async function placeBlueprintBatch(bot, blueprint, origin) {
     const completed = [];
     for (const placement of checked.placements) {
         // Re-check target immediately before acting; never replace a block that appeared after preflight.
-        if (!isAir(bot.blockAt(placement.position))) {
-            return { ok: false, verified: false, placed: completed.length, completed, reason: 'Target changed during execution; stopped without overwriting it.' };
+        const currentTarget = bot.blockAt(placement.position);
+        if (!currentTarget || !isAir(currentTarget)) {
+            return { ok: false, verified: false, placed: completed.length, completed, reason: 'Target state is unavailable or changed during execution; stopped without overwriting it.' };
         }
         const support = getSupport(bot, placement.position, plannedPositions);
         if (!support) {
