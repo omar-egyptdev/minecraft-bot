@@ -69,6 +69,15 @@ function assessItemUse(requestedName, inventorySnapshot, context = {}) {
         };
     }
 
+    if (classification.category === 'weapon' || name.endsWith('_sword') || name === 'sword') {
+        return {
+            ...base,
+            recommendation: 'disabled_in_help_mode',
+            requiresApproval: true,
+            reason: 'Combat weapon use belongs to Fight Mode, not Help Mode.'
+        };
+    }
+
     const role = recommendEquipment([item]);
     const equipRole = Object.keys(role).find(key => role[key] !== null);
     if (equipRole) {
