@@ -44,7 +44,7 @@
 ### Stage 3 — Memory and item intelligence (implemented; potion use intentionally disabled)
 - Bounded JSONL owner-approved memory with malformed-record handling and secret filtering.
 - Item-specific safety advice.
-- Read-only potion metadata extraction from exposed NBT/components. Unknown/incomplete effects remain unknown; no potion is consumed or thrown.
+- Read-only potion metadata extraction from exposed NBT/components. A conservative beneficial drinkable-potion allowlist supports explicit approval and separate execution; splash/lingering and unknown effects remain blocked.
 
 ### Stage 4 — Crafting and tool advice (implemented; live validation pending)
 - Registry-based recipe planning and crafting-table checks.
