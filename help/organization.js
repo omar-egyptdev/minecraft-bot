@@ -73,4 +73,76 @@ function planInventoryOrganization(snapshot) {
     };
 }
 
-module.exports = { planInventoryOrganization };
+
+
+const { COMMON_FOOD, PROTECTED_ITEMS } = require('./inventory');
+
+async function moveCommonFoodToHotbar(bot) {
+    const slots = bot?.inventory?.slots;
+    if (!Array.isArray(slots) || typeof bot.moveSlotItem !== 'function') {
+        return { ok: false, verified: false, reason: 'Inventory movement APIs are unavailable.' };
+    }
+
+    const sourceSlot = slots.findIndex((item, slot) =>
+        slot >= 9 && slot <= 35 && item &&
+        COMMON_FOOD.has(String(item.name || '').toLowerCase()) &&
+        !PROTECTED_ITEMS.has(String(item.name || '').toLowerCase())
+    );
+    if (sourceSlot < 0) {
+        return { ok: false, verified: false, reason: 'No ordinary food stack is available in the main inventory.' };
+    }
+
+    let destinationSlot = -1;
+    for (let slot = 36; slot <= 44 && slot < slots.length; slot++) {
+        if (!slots[slot]) {
+            destinationSlot = slot;
+            break;
+        }
+    }
+    if (destinationSlot < 0) {
+        return { ok: false, verified: false, reason: 'The hotbar has no empty slot. No items were swapped or dropped.' };
+    }
+
+    const sourceBefore = slots[sourceSlot];
+    const expected = {
+        name: sourceBefore.name,
+        type: sourceBefore.type,
+        count: sourceBefore.count
+    };
+
+    try {
+        await bot.moveSlotItem(sourceSlot, destinationSlot);
+    } catch (error) {
+        return { ok: false, verified: false, reason: 'Inventory move failed: ' + error.message };
+    }
+
+    const moved = slots[destinationSlot];
+    const sourceCleared = !slots[sourceSlot];
+    const verified = Boolean(
+        sourceCleared && moved &&
+        moved.name === expected.name &&
+        moved.count === expected.count &&
+        (expected.type === undefined || moved.type === expected.type)
+    );
+
+    return {
+        ok: verified,
+        verified,
+        sourceSlot,
+        destinationSlot,
+        item: expected.name,
+        count: expected.count,
+        reason: verified
+            ? 'Moved one ordinary food stack into an empty hotbar slot and verified both slots.'
+            : 'Move call completed, but the inventory slot changes could not be verified.'
+    };
+}
+
+function isExplicitFoodOrganizationRequest(message) {
+    const content = String(message || '').trim();
+    if (/\b(?:don't|do not|dont|never)\s+(?:move|put|organize|organise)\b/i.test(content)) return false;
+    return /\b(?:move|put|organize|organise)\b.*\bfood\b.*\bhotbar\b/i.test(content) ||
+        /\bfood\b.*\bhotbar\b.*\b(?:move|put|organize|organise)\b/i.test(content);
+}
+
+module.exports = { planInventoryOrganization, moveCommonFoodToHotbar, isExplicitFoodOrganizationRequest };
