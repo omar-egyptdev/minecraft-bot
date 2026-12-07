@@ -12,7 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const { createRequire } = require('module');
 const { uIOhook, UiohookKey } = require('uiohook-napi');
-const { createHelpMode, createInventorySnapshot, recommendEquipment, assessSurvival, MemoryStore, planCrafting, recommendToolForBlock, recommendToolForTask, createWorldSnapshot, planInventoryOrganization, previewBlueprint, equipBestItem, isExplicitEquipRequest, ACTIONS } = require('./help');
+const { createHelpMode, createInventorySnapshot, recommendEquipment, assessSurvival, MemoryStore, planCrafting, recommendToolForBlock, recommendToolForTask, createWorldSnapshot, planInventoryOrganization, previewBlueprint, equipBestItem, isExplicitEquipRequest, assessItemUse, ACTIONS } = require('./help');
 
 // ============================================
 // CONFIGURATION (.env)
@@ -1216,6 +1216,20 @@ function printCraftingPlan(itemName, count = 1) {
     console.log('===================================');
 }
 
+function printItemAdvice(itemName) {
+    if (!spawned || !bot || !bot.inventory) {
+        log('[ITEM] Bot inventory is not available while disconnected.');
+        return;
+    }
+    const result = assessItemUse(itemName, createInventorySnapshot(bot), {
+        autoEatCommonFood: CONFIG.helpAutoEat
+    });
+    console.log('\n========== ITEM USE ADVICE ==========');
+    console.log(JSON.stringify(result, null, 2));
+    console.log('No item was activated, consumed, moved, or dropped.');
+    console.log('=====================================');
+}
+
 function printToolAdvice(kind, value) {
     if (!spawned || !bot || !bot.inventory) {
         log('[TOOLS] Bot inventory is not available while disconnected.');
@@ -1435,6 +1449,19 @@ const AI_TOOLS = [
                     block_name: { type: 'string' },
                     task_description: { type: 'string' }
                 },
+                additionalProperties: false
+            }
+        }
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'assess_item_use',
+            description: 'Assess a specific inventory item and explain its safe Help Mode use. This is advisory only and never activates or moves the item.',
+            parameters: {
+                type: 'object',
+                properties: { item_name: { type: 'string', minLength: 1, maxLength: 80 } },
+                required: ['item_name'],
                 additionalProperties: false
             }
         }
@@ -1807,7 +1834,7 @@ async function executeAiTool(name, args = {}, fromOwner = true, ownerMessage = n
     if (currentMode !== 'help' && ['recall_memory', 'remember_note'].includes(name)) {
         return { ok: false, message: 'Persistent Help Mode memory is only available in Help Mode.' };
     }
-    if (currentMode === 'help' && !['get_game_state', 'get_inventory', 'recommend_equipment', 'assess_survival', 'recall_memory', 'remember_note', 'plan_crafting', 'recommend_tool', 'inspect_surroundings', 'plan_inventory_organization', 'preview_blueprint', 'list_tasks', 'approve_task', 'cancel_task', 'equip_best_item', 'look_at_player', 'send_owner_message'].includes(name)) {
+    if (currentMode === 'help' && !['get_game_state', 'get_inventory', 'recommend_equipment', 'assess_survival', 'recall_memory', 'remember_note', 'plan_crafting', 'recommend_tool', 'inspect_surroundings', 'plan_inventory_organization', 'preview_blueprint', 'assess_item_use', 'list_tasks', 'approve_task', 'cancel_task', 'equip_best_item', 'look_at_player', 'send_owner_message'].includes(name)) {
         return { ok: false, message: `${name} is not enabled in Help Mode yet. This action is blocked until its safe Help Mode handler is available.` };
     }
     if (!spawned || !bot.entity) return { ok: false, message: 'Bot is not connected.' };
@@ -1851,6 +1878,9 @@ async function executeAiTool(name, args = {}, fromOwner = true, ownerMessage = n
 
         case 'preview_blueprint':
             return previewBlueprint(args.blueprint, createInventorySnapshot(bot), bot.registry || {});
+
+        case 'assess_item_use':
+            return assessItemUse(args.item_name, createInventorySnapshot(bot), { autoEatCommonFood: CONFIG.helpAutoEat });
 
         case 'list_tasks':
             return { tasks: helpMode.queue.list({ includeTerminal: false }) };
@@ -1971,7 +2001,7 @@ async function runAiRequest(reason, ownerMessage = null) {
         ];
 
         const fromOwner = Boolean(ownerMessage);
-        const helpAllowedTools = new Set(['get_game_state', 'get_inventory', 'recommend_equipment', 'assess_survival', 'recall_memory', 'remember_note', 'plan_crafting', 'recommend_tool', 'inspect_surroundings', 'plan_inventory_organization', 'preview_blueprint', 'list_tasks', 'approve_task', 'cancel_task', 'equip_best_item', 'look_at_player', 'send_owner_message']);
+        const helpAllowedTools = new Set(['get_game_state', 'get_inventory', 'recommend_equipment', 'assess_survival', 'recall_memory', 'remember_note', 'plan_crafting', 'recommend_tool', 'inspect_surroundings', 'plan_inventory_organization', 'preview_blueprint', 'assess_item_use', 'list_tasks', 'approve_task', 'cancel_task', 'equip_best_item', 'look_at_player', 'send_owner_message']);
         const toolList = currentMode === 'help'
             ? AI_TOOLS.filter(tool => helpAllowedTools.has(tool.function.name))
             : (fromOwner
@@ -2330,6 +2360,7 @@ function sendCommand(command) {
     if (normalized === 'memory') return printMemory();
     if (normalized === 'around') return printAround();
     if (normalized === 'organize') return printOrganizationPlan();
+    if (normalized.startsWith('item ')) return printItemAdvice(value.replace(/^\/?item\s+/i, '').trim());
     if (normalized === 'tasks') return printTasks();
     if (normalized.startsWith('approve ')) return approveTaskFromCommand(value);
     if (normalized.startsWith('cancel ')) return cancelTaskFromCommand(value);
