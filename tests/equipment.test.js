@@ -73,3 +73,19 @@ test('equipment intent validator distinguishes commands from questions and negat
     assert.equal(isExplicitEquipRequest('what would you equip?'), false);
     assert.equal(isExplicitEquipRequest("don't equip anything"), false);
 });
+
+test('Help Mode gear recommendations omit combat weapons', () => {
+    const { recommendHelpEquipment } = require('../help/equipment');
+    const result = recommendHelpEquipment([
+        { name: 'diamond_helmet', count: 1, slot: 10 },
+        { name: 'diamond_sword', count: 1, slot: 11 },
+        { name: 'bow', count: 1, slot: 12 },
+        { name: 'shield', count: 1, slot: 13 },
+        { name: 'iron_pickaxe', count: 1, slot: 14 }
+    ]);
+    assert.equal(result.head.name, 'diamond_helmet');
+    assert.equal(result.pickaxe.name, 'iron_pickaxe');
+    assert.equal(Object.hasOwn(result, 'sword'), false);
+    assert.equal(Object.hasOwn(result, 'bow'), false);
+    assert.equal(Object.hasOwn(result, 'shield'), false);
+});
