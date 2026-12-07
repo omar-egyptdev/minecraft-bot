@@ -232,11 +232,16 @@ async function executeCrafting(bot, itemName, requestedCount = 1) {
     };
 }
 
-function isExplicitCraftRequest(message) {
+function isExplicitCraftRequest(message, itemName = null) {
     const content = String(message || '').trim();
     if (/^(?:what|which|why|when|where|how)\b/i.test(content)) return false;
     if (/\b(?:don't|do not|dont|never)\s+(?:craft|make)\b/i.test(content)) return false;
-    return /\b(?:craft|make)\b/i.test(content);
+    if (!/\b(?:craft|make)\b/i.test(content)) return false;
+    if (itemName) {
+        const requested = String(itemName).trim().toLowerCase().replace(/^minecraft:/, '').replace(/_/g, ' ');
+        if (!requested || !content.toLowerCase().includes(requested)) return false;
+    }
+    return true;
 }
 
 module.exports = { planCrafting, findItemDefinition, findNearbyCraftingTable, summarizeRecipe, inspectRecipeInputs, executeCrafting, isExplicitCraftRequest };
