@@ -2,6 +2,8 @@
 
 const { classifyItem, COMMON_FOOD, PROTECTED_ITEMS, recommendEquipment } = require('./inventory');
 
+const BLOCK_ITEMS = new Set(['stone', 'dirt', 'grass_block', 'cobblestone', 'deepslate', 'netherrack', 'end_stone', 'sand', 'red_sand', 'gravel', 'glass', 'obsidian', 'clay', 'bricks', 'bookshelf', 'oak_planks', 'spruce_planks', 'birch_planks', 'jungle_planks', 'acacia_planks', 'dark_oak_planks']);
+
 const RARE_FOOD = new Set(['golden_apple', 'enchanted_golden_apple']);
 const DANGEROUS_ITEM_NAMES = new Set([
     'tnt', 'flint_and_steel', 'fire_charge', 'lava_bucket', 'water_bucket',
@@ -67,7 +69,7 @@ function assessItemUse(requestedName, inventorySnapshot, context = {}) {
         };
     }
 
-    const role = require('./inventory').recommendEquipment([item]);
+    const role = recommendEquipment([item]);
     const equipRole = Object.keys(role).find(key => role[key] !== null);
     if (equipRole) {
         return {
@@ -88,7 +90,7 @@ function assessItemUse(requestedName, inventorySnapshot, context = {}) {
         };
     }
 
-    if (classification.category === 'block') {
+    if (classification.category === 'block' || BLOCK_ITEMS.has(name)) {
         return {
             ...base,
             recommendation: 'place_only_in_approved_build',
@@ -114,4 +116,4 @@ function assessItemUse(requestedName, inventorySnapshot, context = {}) {
     };
 }
 
-module.exports = { RARE_FOOD, DANGEROUS_ITEM_NAMES, findInventoryItem, assessItemUse };
+module.exports = { RARE_FOOD, DANGEROUS_ITEM_NAMES, BLOCK_ITEMS, findInventoryItem, assessItemUse };
