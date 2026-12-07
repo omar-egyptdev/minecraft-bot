@@ -21,13 +21,16 @@ function findNearbyContainer(bot, maxDistance = 4) {
 }
 
 function findPlainInventoryStack(bot, name, count) {
+    let candidate = null;
     for (let slot = 9; slot <= 44; slot++) {
         const item = bot?.inventory?.slots?.[slot];
-        if (!item || item.name !== name || (Number(item.count) || 0) < count) continue;
+        if (!item || item.name !== name) continue;
         if (item.nbt || item.components) return { ok: false, reason: 'NBT/component-bearing stacks require a more specific transfer workflow and are refused.' };
-        return { ok: true, item, slot };
+        if (!candidate && (Number(item.count) || 0) >= count) candidate = { item, slot };
     }
-    return { ok: false, reason: 'No single plain stack contains the exact requested quantity.' };
+    return candidate
+        ? { ok: true, ...candidate }
+        : { ok: false, reason: 'No single plain stack contains the exact requested quantity.' };
 }
 
 function countInventoryItem(bot, name) {
@@ -71,12 +74,13 @@ async function executeChestTransfer(bot, request) {
     try {
         container = await bot.openContainer(block);
         const contents = typeof container.containerItems === 'function' ? container.containerItems() : [];
-        const matching = contents.find(item => item?.name === checked.itemName && (Number(item.count) || 0) >= checked.count);
+        const matchingStacks = contents.filter(item => item?.name === checked.itemName);
+        if (checked.direction === 'withdraw' && matchingStacks.some(item => item.nbt || item.components)) {
+            return { ok: false, verified: false, reason: 'NBT/component-bearing chest stacks require a more specific transfer workflow and are refused.' };
+        }
+        const matching = matchingStacks.find(item => (Number(item.count) || 0) >= checked.count);
         if (checked.direction === 'withdraw' && !matching) {
             return { ok: false, verified: false, reason: 'No single plain stack in the nearby container holds the requested quantity.' };
-        }
-        if (checked.direction === 'withdraw' && (matching.nbt || matching.components)) {
-            return { ok: false, verified: false, reason: 'NBT/component-bearing chest stacks require a more specific transfer workflow and are refused.' };
         }
         const before = countInventoryItem(bot, checked.itemName);
         if (checked.direction === 'withdraw') {
