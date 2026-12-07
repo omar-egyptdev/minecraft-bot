@@ -20,9 +20,11 @@ function isSafeFloor(block) {
 
 function isWalkable(bot, x, y, z) {
     if (typeof bot?.blockAt !== 'function') return false;
-    const feet = bot.blockAt({ x, y, z });
-    const head = bot.blockAt({ x, y: y + 1, z });
-    const floor = bot.blockAt({ x, y: y - 1, z });
+    const VectorClass = bot.entity.position.constructor;
+    if (typeof VectorClass !== 'function') return false;
+    const feet = bot.blockAt(new VectorClass(x, y, z));
+    const head = bot.blockAt(new VectorClass(x, y + 1, z));
+    const floor = bot.blockAt(new VectorClass(x, y - 1, z));
     return isPassable(feet) && isPassable(head) && isSafeFloor(floor);
 }
 
