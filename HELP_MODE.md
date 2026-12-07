@@ -76,6 +76,6 @@ npm start
 
 Automated tests cover the permission policy, task lifecycle, inventory classification and movement, equipment selection/verification, survival assessment, recipe safety and post-craft verification, persistent memory, world scans, blueprint validation, and Fight Mode regression guards. A passing CI run does not replace a live Minecraft-server test.
 
-## Known version mismatch
+## Minecraft protocol compatibility
 
-The source header still says Minecraft Java 1.8.9, while the runtime default and AI prompt currently refer to 26.3. Confirm the actual server version before changing protocol-dependent behavior or adding pathfinding.
+The bot now defaults to `BOT_VERSION=auto`, allowing Mineflayer to detect the advertised server/proxy protocol rather than assuming the server's maximum supported client version. The installed `@wp2508/mineflayer` fork advertises support for 26.1, 26.2, and 26.3. The owner reports that MineBerry supports clients up to 26.2 and may use ViaVersion/ViaBackwards, but the exact backend version and plugin installation are not yet independently verified. Prefer direct 26.2 support if that is the server protocol; use a 26.1 client protocol through ViaBackwards only if the server/proxy requires it and that plugin path is confirmed. See [NAVIGATION_COMPATIBILITY.md](NAVIGATION_COMPATIBILITY.md).
