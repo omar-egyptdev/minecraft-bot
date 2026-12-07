@@ -11,6 +11,7 @@ const { createWorldSnapshot, nearbyEntities, nearbyBlockGroups } = require('./wo
 const { planInventoryOrganization } = require('./organization');
 const { validateBlueprint, previewBlueprint } = require('./blueprint');
 const { planTask, approveTask, cancelTask, executeNextTask } = require('./taskPlanner');
+const { assessItemUse } = require('./itemAdvisor');
 const { equipBestItem, DESTINATION_BY_ROLE } = require('./equipment');
 
 function createHelpMode(options = {}) {
