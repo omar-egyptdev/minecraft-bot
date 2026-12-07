@@ -155,6 +155,23 @@ test('protected ingredients can be consumed only when the caller supplies approv
     assert.equal(bot.craftCalls, 1);
 });
 
+test('craft approval preflight identifies protected ingredients without crafting', () => {
+    const recipe = {
+        result: { id: 1, count: 4 },
+        delta: [{ id: 3, count: -1 }, { id: 1, count: 4 }]
+    };
+    const bot = executableBot({
+        recipe,
+        protectedItem: { type: 3, name: 'diamond', count: 1 }
+    });
+    const { inspectCraftingApproval } = require('../help/crafting');
+    const result = inspectCraftingApproval(bot, 'stick', 1);
+    assert.equal(result.ok, false);
+    assert.equal(result.requiresApproval, true);
+    assert.equal(result.protectedItems[0].name, 'diamond');
+    assert.equal(bot.craftCalls, 0);
+});
+
 test('craft execution fails closed when recipe input metadata is missing or unknown', async () => {
     const missing = executableBot({ recipe: { result: { id: 1, count: 4 } } });
     const missingResult = await executeCrafting(missing, 'stick', 1);
