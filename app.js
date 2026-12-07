@@ -12,7 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const { createRequire } = require('module');
 const { uIOhook, UiohookKey } = require('uiohook-napi');
-const { createHelpMode, createInventorySnapshot, recommendEquipment, assessSurvival, MemoryStore, planCrafting, recommendToolForBlock, recommendToolForTask, createWorldSnapshot } = require('./help');
+const { createHelpMode, createInventorySnapshot, recommendEquipment, assessSurvival, MemoryStore, planCrafting, recommendToolForBlock, recommendToolForTask, createWorldSnapshot, planInventoryOrganization, previewBlueprint } = require('./help');
 
 // ============================================
 // CONFIGURATION (.env)
@@ -1230,6 +1230,18 @@ function printToolAdvice(kind, value) {
     console.log('=================================');
 }
 
+function printOrganizationPlan() {
+    if (!spawned || !bot || !bot.inventory) {
+        log('[INVENTORY] Bot inventory is not available while disconnected.');
+        return;
+    }
+    const result = planInventoryOrganization(createInventorySnapshot(bot));
+    console.log('\n========== INVENTORY ORGANIZATION PLAN ==========');
+    console.log(JSON.stringify(result, null, 2));
+    console.log('No inventory items were moved or dropped.');
+    console.log('=================================================');
+}
+
 function printAround() {
     if (!spawned || !bot || !bot.entity) {
         log('[WORLD] Bot is not connected.');
@@ -1394,6 +1406,51 @@ const AI_TOOLS = [
     {
         type: 'function',
         function: {
+            name: 'plan_inventory_organization',
+            description: 'Analyze the current inventory and suggest safe organization improvements without moving or dropping items.',
+            parameters: { type: 'object', properties: {}, additionalProperties: false }
+        }
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'preview_blueprint',
+            description: 'Validate and preview a small safe blueprint, check block counts against inventory, and report shortages. This never places blocks.',
+            parameters: {
+                type: 'object',
+                properties: {
+                    blueprint: {
+                        type: 'object',
+                        properties: {
+                            name: { type: 'string', maxLength: 80 },
+                            blocks: {
+                                type: 'array',
+                                maxItems: 256,
+                                items: {
+                                    type: 'object',
+                                    properties: {
+                                        x: { type: 'integer', minimum: 0, maximum: 15 },
+                                        y: { type: 'integer', minimum: 0, maximum: 15 },
+                                        z: { type: 'integer', minimum: 0, maximum: 15 },
+                                        name: { type: 'string' }
+                                    },
+                                    required: ['x', 'y', 'z', 'name'],
+                                    additionalProperties: false
+                                }
+                            }
+                        },
+                        required: ['name', 'blocks'],
+                        additionalProperties: false
+                    }
+                },
+                required: ['blueprint'],
+                additionalProperties: false
+            }
+        }
+    },
+    {
+        type: 'function',
+        function: {
             name: 'select_hotbar_slot',
             description: 'Select one of the nine Minecraft hotbar slots. Slot is 1 through 9, matching keyboard keys 1 through 9.',
             parameters: {
@@ -1510,7 +1567,8 @@ function buildSystemPrompt() {
             'You are the helpful assistant AI inside a Minecraft Mineflayer bot.',
             'The bot is currently in Help Mode, not Fight Mode.',
             'Never attack, chase, or use combat actions. Do not use ender pearls or generic item activation.',
-            'You may inspect the full inventory, recommend equipment, assess health/hunger, plan recipes, recommend tools, and inspect nearby entities and blocks.',
+            'You may inspect the full inventory, recommend equipment, assess health/hunger, plan recipes, recommend tools, inspect nearby entities and blocks, organize inventory on paper, and preview safe blueprints.',
+            'Organization plans and blueprint previews are read-only. Do not claim items were moved or blocks were placed.',
             'Recipe plans are read-only: never claim an item was crafted from a plan.',
             'Common food may be eaten automatically only when HELP_AUTO_EAT is enabled; never consume golden apples or other rare items automatically.',
             'Use persistent memory only for owner-approved notes. Only save a note when the owner explicitly asks you to remember it; never store credentials, passwords, tokens, or secrets.',
@@ -1640,7 +1698,7 @@ async function executeAiTool(name, args = {}, fromOwner = true, ownerMessage = n
     if (currentMode !== 'help' && ['recall_memory', 'remember_note'].includes(name)) {
         return { ok: false, message: 'Persistent Help Mode memory is only available in Help Mode.' };
     }
-    if (currentMode === 'help' && !['get_game_state', 'get_inventory', 'recommend_equipment', 'assess_survival', 'recall_memory', 'remember_note', 'plan_crafting', 'recommend_tool', 'inspect_surroundings', 'look_at_player', 'send_owner_message'].includes(name)) {
+    if (currentMode === 'help' && !['get_game_state', 'get_inventory', 'recommend_equipment', 'assess_survival', 'recall_memory', 'remember_note', 'plan_crafting', 'recommend_tool', 'inspect_surroundings', 'plan_inventory_organization', 'preview_blueprint', 'look_at_player', 'send_owner_message'].includes(name)) {
         return { ok: false, message: `${name} is not enabled in Help Mode yet. This action is blocked until its safe Help Mode handler is available.` };
     }
     if (!spawned || !bot.entity) return { ok: false, message: 'Bot is not connected.' };
@@ -1678,6 +1736,12 @@ async function executeAiTool(name, args = {}, fromOwner = true, ownerMessage = n
 
         case 'inspect_surroundings':
             return createWorldSnapshot(bot, { maxDistance: args.max_distance || 16, countPerGroup: 3 });
+
+        case 'plan_inventory_organization':
+            return planInventoryOrganization(createInventorySnapshot(bot));
+
+        case 'preview_blueprint':
+            return previewBlueprint(args.blueprint, createInventorySnapshot(bot), bot.registry || {});
 
         case 'recall_memory':
             return { records: helpMemory.recent(args.limit || 10) };
@@ -1779,7 +1843,7 @@ async function runAiRequest(reason, ownerMessage = null) {
         ];
 
         const fromOwner = Boolean(ownerMessage);
-        const helpAllowedTools = new Set(['get_game_state', 'get_inventory', 'recommend_equipment', 'assess_survival', 'recall_memory', 'remember_note', 'plan_crafting', 'recommend_tool', 'inspect_surroundings', 'look_at_player', 'send_owner_message']);
+        const helpAllowedTools = new Set(['get_game_state', 'get_inventory', 'recommend_equipment', 'assess_survival', 'recall_memory', 'remember_note', 'plan_crafting', 'recommend_tool', 'inspect_surroundings', 'plan_inventory_organization', 'preview_blueprint', 'look_at_player', 'send_owner_message']);
         const toolList = currentMode === 'help'
             ? AI_TOOLS.filter(tool => helpAllowedTools.has(tool.function.name))
             : (fromOwner
@@ -2079,6 +2143,7 @@ function printHelp() {
 /tool block <name>  Recommend a tool for a block
 /tool task <text>   Recommend a tool for a task
 /around              Inspect nearby entities, blocks, and hazards
+/organize            Suggest safe inventory organization
 /memory              Show recent persistent Help Mode notes
 /remember <text>     Save an owner-approved note in Help Mode
 /control             Enable keyboard control mode
@@ -2132,6 +2197,7 @@ function sendCommand(command) {
     if (normalized === 'survival') return printSurvivalAssessment();
     if (normalized === 'memory') return printMemory();
     if (normalized === 'around') return printAround();
+    if (normalized === 'organize') return printOrganizationPlan();
     if (normalized.startsWith('recipe ')) {
         const parts = value.replace(/^\/?recipe\s+/i, '').trim().split(/\s+/);
         const count = /^\d+$/.test(parts[parts.length - 1]) ? Number(parts.pop()) : 1;
