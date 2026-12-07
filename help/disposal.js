@@ -25,13 +25,16 @@ function validateDisposalRequest(itemName, count) {
 }
 
 function findPlainStack(bot, name, count) {
+    let candidate = null;
     for (let slot = 9; slot <= 44; slot++) {
         const item = bot?.inventory?.slots?.[slot];
-        if (!item || item.name !== name || (Number(item.count) || 0) < count) continue;
+        if (!item || item.name !== name) continue;
         if (item.nbt || item.components) return { ok: false, reason: 'NBT/component-bearing stacks are protected from generic disposal.' };
-        return { ok: true, item, slot };
+        if (!candidate && (Number(item.count) || 0) >= count) candidate = { item, slot };
     }
-    return { ok: false, reason: 'No single plain stack contains the exact requested quantity.' };
+    return candidate
+        ? { ok: true, ...candidate }
+        : { ok: false, reason: 'No single plain stack contains the exact requested quantity.' };
 }
 
 function countItem(bot, name) {
