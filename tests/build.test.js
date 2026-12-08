@@ -50,16 +50,16 @@ test('build preflight refuses to overwrite a non-air target', () => {
     assert.match(result.reason, /overwrite/);
 });
 
-test('build preflight refuses insufficient inventory and oversized batches', () => {
+test('build preflight refuses insufficient inventory and batches over 512 blocks', () => {
     const bot = makeBot({ inventory: 0 });
     const insufficient = validateBuildEnvironment(bot, { blocks: [{ x: 1, y: 0, z: 0, name: 'stone' }] }, { x: 0, y: 0, z: 0 });
     assert.equal(insufficient.ok, false);
     assert.match(insufficient.reason, /Not enough/);
-    const oversized = validateBuildEnvironment(makeBot(), { blocks: Array(17).fill({ x: 1, y: 0, z: 0, name: 'stone' }) }, { x: 0, y: 0, z: 0 });
+    const oversized = validateBuildEnvironment(makeBot(), { blocks: Array(513).fill({ x: 1, y: 0, z: 0, name: 'stone' }) }, { x: 0, y: 0, z: 0 });
     assert.equal(oversized.ok, false);
 });
 
-test('blueprint placement verifies each placed block against the world state', async () => {
+test('build batch limit is 512 blocks', () => {\n    assert.equal(require('../help/build').MAX_BUILD_PLACEMENTS, 512);\n});\n\ntest('blueprint placement verifies each placed block against the world state', async () => {
     const { placeBlueprintBatch } = require('../help/build');
     const slots = Array(46).fill(null);
     slots[41] = { name: 'stone', type: 1, count: 2 };
