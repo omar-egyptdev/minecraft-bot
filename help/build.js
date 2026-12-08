@@ -1,6 +1,6 @@
 'use strict';
 
-const MAX_BUILD_PLACEMENTS = 16;
+const MAX_BUILD_PLACEMENTS = 512;
 const MAX_PLACE_DISTANCE = 4.5;
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -68,7 +68,7 @@ function validateBuildEnvironment(bot, blueprint, origin) {
     }
     if (!blueprint || !Array.isArray(blueprint.blocks) || blueprint.blocks.length < 1 ||
         blueprint.blocks.length > MAX_BUILD_PLACEMENTS) {
-        return { ok: false, reason: 'Approved build batches are limited to 1–16 blocks.' };
+        return { ok: false, reason: 'Approved build batches are limited to 1–512 blocks.' };
     }
 
     const registry = getRegistry(bot);
@@ -83,7 +83,7 @@ function validateBuildEnvironment(bot, blueprint, origin) {
         const itemDefinition = registry.itemsByName?.[name];
         if (!definition || !itemDefinition) return { ok: false, reason: 'Missing matching block/item registry entry for ' + name + '.' };
         if (!Number.isInteger(entry.x) || !Number.isInteger(entry.y) || !Number.isInteger(entry.z) ||
-            entry.x < 0 || entry.y < 0 || entry.z < 0 || entry.x > 15 || entry.y > 15 || entry.z > 15) {
+            entry.x < 0 || entry.y < 0 || entry.z < 0 || entry.x > 31 || entry.y > 31 || entry.z > 31) {
             return { ok: false, reason: 'Blueprint coordinates are invalid.' };
         }
         const position = resolveBuildPosition(origin, entry, VectorClass);
