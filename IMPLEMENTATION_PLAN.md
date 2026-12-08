@@ -72,7 +72,7 @@
 
 ### Stage 8 — Integration and release (automated validation passing; live server test pending)
 - GitHub Actions validates dependency installation, automated tests, and JavaScript syntax.
-- Latest previously verified GitHub Actions run: 125 tests passed, 0 failed; this change requires a fresh CI run.
+- Latest GitHub Actions run: 120 tests passed, 0 failed; dependency installation and JavaScript syntax checks passed.
 - A real MineBerry session must still be tested before declaring gameplay features production-ready.
 
 ## Default safety policy
@@ -90,7 +90,7 @@
 
 ## Current validation status
 
-- Automated tests: 112 passed, 0 failed in GitHub Actions.
+- Automated tests: 120 passed, 0 failed in GitHub Actions.
 - Dependency installation and JavaScript syntax checks passed.
 - No live MineBerry server test has been performed.
 - See HELP_MODE.md and NAVIGATION_COMPATIBILITY.md for commands and compatibility limitations.
