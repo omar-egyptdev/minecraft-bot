@@ -137,6 +137,8 @@ let partyInterval = null;
 let trackingInterval = null;
 let combatInterval = null;
 let aiInterval = null;
+let helpTaskInterval = null;
+let helpTaskProcessorBusy = false;
 let aiBusy = false;
 let lastAiRequestAt = 0;
 let lastAttackAt = 0;
@@ -1454,6 +1456,21 @@ function requestBlueprintBuildTask(blueprint) {
         description: 'Build approved blueprint "' + String(blueprint.name || 'unnamed') + '" (' + blueprint.blocks.length + ' blocks)',
         payload: { blueprint, origin }
     }, { ownerRequested: true });
+}
+
+async function processApprovedHelpTask() {
+    if (helpTaskProcessorBusy || currentMode !== 'help' || emergencyStopped || !spawned || !bot?.entity) return;
+    const pending = helpMode.queue.list({ includeTerminal: false });
+    const queued = pending.filter(task => task.state === 'queued');
+    if (pending.length !== 1 || queued.length !== 1) return;
+    helpTaskProcessorBusy = true;
+    try {
+        const result = await executeApprovedTask(queued[0].id);
+        if (!result.ok) log('[TASK] Automatic execution paused: ' + result.reason);
+        else log('[TASK] Automatically completed approved task #' + queued[0].id + '.');
+    } finally {
+        helpTaskProcessorBusy = false;
+    }
 }
 
 async function approveAndRunTask(taskId) {
@@ -3353,6 +3370,11 @@ function startRuntimeLoops() {
     if (!trackingInterval) {
         trackingInterval = setInterval(updateTelemetry, 250);
     }
+    if (!helpTaskInterval) {
+        helpTaskInterval = setInterval(() => {
+            processApprovedHelpTask().catch(error => log('[TASK] Automatic task processor error: ' + error.message));
+        }, 1000);
+    }
     if (!combatInterval) {
         combatInterval = setInterval(() => {
             autonomousTick().catch(error => log(`[AUTO] Combat loop error: ${error.message}`));
@@ -3485,11 +3507,14 @@ function registerServerEvents() {
         if (trackingInterval) clearInterval(trackingInterval);
         if (combatInterval) clearInterval(combatInterval);
         if (aiInterval) clearInterval(aiInterval);
+        if (helpTaskInterval) clearInterval(helpTaskInterval);
 
         partyInterval = null;
         trackingInterval = null;
         combatInterval = null;
         aiInterval = null;
+        helpTaskInterval = null;
+        helpTaskProcessorBusy = false;
 
         if (transferTarget) {
             registered = false;
@@ -3521,7 +3546,7 @@ function shutdown() {
     if (controlMode) controlMode = false;
     releaseAllControls();
 
-    for (const timer of [partyInterval, trackingInterval, combatInterval, aiInterval]) {
+    for (const timer of [partyInterval, trackingInterval, combatInterval, aiInterval, helpTaskInterval]) {
         if (timer) clearInterval(timer);
     }
 
