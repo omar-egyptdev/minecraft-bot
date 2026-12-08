@@ -1440,7 +1440,7 @@ function requestBlueprintBuildTask(blueprint) {
     }
     if (!blueprint || !Array.isArray(blueprint.blocks) || blueprint.blocks.length < 1 ||
         blueprint.blocks.length > MAX_BUILD_PLACEMENTS) {
-        return { ok: false, reason: 'A single approved build batch must contain 1–16 blocks.' };
+        return { ok: false, reason: 'A single approved build batch must contain 1–512 blocks.' };
     }
     const origin = {
         x: Math.floor(bot.entity.position.x),
@@ -1843,7 +1843,7 @@ const AI_TOOLS = [
         type: 'function',
         function: {
             name: 'preview_blueprint',
-            description: 'Validate and preview a small safe blueprint, check block counts against inventory, and report shortages. This never places blocks.',
+            description: 'Validate and preview a safe blueprint of up to 512 blocks, check block counts against inventory, and report shortages. This never places blocks.',
             parameters: {
                 type: 'object',
                 properties: {
@@ -1853,7 +1853,7 @@ const AI_TOOLS = [
                             name: { type: 'string', maxLength: 80 },
                             blocks: {
                                 type: 'array',
-                                maxItems: 256,
+                                maxItems: 512,
                                 items: {
                                     type: 'object',
                                     properties: {
@@ -1880,7 +1880,7 @@ const AI_TOOLS = [
         type: 'function',
         function: {
             name: 'request_blueprint_build',
-            description: 'Queue a small 1–16 block blueprint for explicit owner approval. This is not execution; every target is preflight-checked and placement happens only after approval and a separate run command.',
+            description: 'Queue a blueprint of up to 512 blocks for explicit owner approval. This is not execution; every target is preflight-checked and placement happens only after approval and a separate run command.',
             parameters: {
                 type: 'object',
                 properties: {
