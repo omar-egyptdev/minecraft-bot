@@ -1461,10 +1461,10 @@ async function approveAndRunTask(taskId) {
     const approval = helpMode.approveTask(taskId);
     if (!approval.ok) return approval;
     // Approval is the only confirmation step. Start execution immediately; no /run command.
-    return runApprovedTask(taskId);
+    return executeApprovedTask(taskId);
 }
 
-async function runApprovedTask(taskId) {
+async function executeApprovedTask(taskId) {
     if (currentMode !== 'help') return { ok: false, reason: 'Switch to Help Mode before running Help Mode tasks.' };
     if (!spawned || !bot?.entity) return { ok: false, reason: 'Bot is not connected.' };
     const task = helpMode.queue.get(taskId);
@@ -1925,19 +1925,6 @@ const AI_TOOLS = [
     {
         type: 'function',
         function: {
-            name: 'run_approved_task',
-            description: 'Legacy manual execution entry point. Approved tasks now start automatically when approved; use approve_task instead.',
-            parameters: {
-                type: 'object',
-                properties: { task_id: { type: 'integer', minimum: 1 } },
-                required: ['task_id'],
-                additionalProperties: false
-            }
-        }
-    },
-    {
-        type: 'function',
-        function: {
             name: 'list_tasks',
             description: 'List non-terminal Help Mode tasks and their approval/execution status.',
             parameters: { type: 'object', properties: {}, additionalProperties: false }
@@ -2249,7 +2236,7 @@ async function executeAiTool(name, args = {}, fromOwner = true, ownerMessage = n
     if (currentMode !== 'help' && ['recall_memory', 'remember_note'].includes(name)) {
         return { ok: false, message: 'Persistent Help Mode memory is only available in Help Mode.' };
     }
-    if (currentMode === 'help' && !['get_game_state', 'get_inventory', 'recommend_equipment', 'assess_survival', 'recall_memory', 'remember_note', 'plan_crafting', 'craft_item', 'recommend_tool', 'inspect_surroundings', 'plan_inventory_organization', 'organize_food_hotbar', 'sort_inventory', 'request_potion_use', 'request_item_disposal', 'request_chest_transfer', 'request_blueprint_build', 'run_approved_task', 'preview_blueprint', 'assess_item_use', 'list_tasks', 'approve_task', 'cancel_task', 'equip_best_item', 'follow_owner', 'stop_following_owner', 'look_at_player', 'send_owner_message'].includes(name)) {
+    if (currentMode === 'help' && !['get_game_state', 'get_inventory', 'recommend_equipment', 'assess_survival', 'recall_memory', 'remember_note', 'plan_crafting', 'craft_item', 'recommend_tool', 'inspect_surroundings', 'plan_inventory_organization', 'organize_food_hotbar', 'sort_inventory', 'request_potion_use', 'request_item_disposal', 'request_chest_transfer', 'request_blueprint_build', 'preview_blueprint', 'assess_item_use', 'list_tasks', 'approve_task', 'cancel_task', 'equip_best_item', 'follow_owner', 'stop_following_owner', 'look_at_player', 'send_owner_message'].includes(name)) {
         return { ok: false, message: `${name} is not enabled in Help Mode yet. This action is blocked until its safe Help Mode handler is available.` };
     }
     if (!spawned || !bot.entity) return { ok: false, message: 'Bot is not connected.' };
@@ -2353,12 +2340,6 @@ async function executeAiTool(name, args = {}, fromOwner = true, ownerMessage = n
                 return { ok: false, reason: 'An explicit owner request to build this exact blueprint is required.' };
             }
             return requestBlueprintBuildTask(args.blueprint);
-
-        case 'run_approved_task':
-            return fromOwner && /\b(?:run|execute|start)\b/i.test(String(ownerMessage || '')) &&
-                (String(ownerMessage).match(/\d+/g) || []).includes(String(args.task_id))
-                ? runApprovedTask(args.task_id)
-                : { ok: false, reason: 'An explicit owner request naming the approved task ID is required.' };
 
         case 'assess_item_use':
             return assessItemUse(args.item_name, createInventorySnapshot(bot), { autoEatCommonFood: CONFIG.helpAutoEat });
@@ -2886,11 +2867,6 @@ function sendCommand(command) {
     if (normalized.startsWith('item ')) return printItemAdvice(value.replace(/^\/?item\s+/i, '').trim());
     if (normalized === 'tasks') return printTasks();
     if (normalized.startsWith('approve ')) return approveTaskFromCommand(value);
-    if (normalized.startsWith('run ')) {
-        const id = Number(normalized.slice(4).trim());
-        if (!Number.isInteger(id) || id < 1) return log('[TASK] Usage: /run <approved-task-id>');
-        return runApprovedTask(id).then(result => log(result.ok ? '[TASK] ' + JSON.stringify(result.result || result) : '[TASK] ' + result.reason));
-    }
     if (normalized.startsWith('cancel ')) return cancelTaskFromCommand(value);
     if (normalized.startsWith('equip ')) {
         const role = normalized.slice('equip '.length).trim();
