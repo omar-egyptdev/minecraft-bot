@@ -1,7 +1,7 @@
 'use strict';
 
-const MAX_BLUEPRINT_BLOCKS = 256;
-const MAX_BLUEPRINT_AXIS = 16;
+const MAX_BLUEPRINT_BLOCKS = 512;
+const MAX_BLUEPRINT_AXIS = 32;
 const FORBIDDEN_BLOCKS = new Set([
     'air', 'cave_air', 'void_air', 'lava', 'flowing_lava', 'water',
     'flowing_water', 'fire', 'soul_fire', 'tnt', 'bedrock', 'barrier',
@@ -19,7 +19,7 @@ function validateBlueprint(blueprint, registry = {}) {
         errors.push('Blueprint must contain at least one block.');
         return { valid: false, errors };
     }
-    if (blueprint.blocks.length > MAX_BLUEPRINT_BLOCKS) errors.push('Blueprint exceeds the 256-block safety limit.');
+    if (blueprint.blocks.length > MAX_BLUEPRINT_BLOCKS) errors.push('Blueprint exceeds the 512-block safety limit.');
 
     const blocksByName = registry.blocksByName || {};
     const occupied = new Set();
