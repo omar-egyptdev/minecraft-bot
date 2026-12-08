@@ -1456,6 +1456,14 @@ function requestBlueprintBuildTask(blueprint) {
     }, { ownerRequested: true });
 }
 
+async function approveAndRunTask(taskId) {
+    if (currentMode !== 'help') return { ok: false, reason: 'Switch to Help Mode before approving Help Mode tasks.' };
+    const approval = helpMode.approveTask(taskId);
+    if (!approval.ok) return approval;
+    // Approval is the only confirmation step. Start execution immediately; no /run command.
+    return runApprovedTask(taskId);
+}
+
 async function runApprovedTask(taskId) {
     if (currentMode !== 'help') return { ok: false, reason: 'Switch to Help Mode before running Help Mode tasks.' };
     if (!spawned || !bot?.entity) return { ok: false, reason: 'Bot is not connected.' };
@@ -1551,12 +1559,12 @@ function printTasks() {
     console.log('=====================================');
 }
 
-function approveTaskFromCommand(command) {
+async function approveTaskFromCommand(command) {
     if (currentMode !== 'help') return log('[TASK] Switch to Help Mode before approving tasks.');
     const id = Number(String(command).replace(/^\/?approve\s+/i, '').trim());
     if (!Number.isInteger(id) || id < 1) return log('[TASK] Usage: /approve <task-id>');
-    const result = helpMode.approveTask(id);
-    log(result.ok ? '[TASK] Approved task #' + id + '.' : '[TASK] ' + result.reason);
+    const result = await approveAndRunTask(id);
+    log(result.ok ? '[TASK] Approved and executed task #' + id + ': ' + JSON.stringify(result.result || result) : '[TASK] ' + result.reason);
 }
 
 function cancelTaskFromCommand(command) {
@@ -1918,7 +1926,7 @@ const AI_TOOLS = [
         type: 'function',
         function: {
             name: 'run_approved_task',
-            description: 'Execute a previously approved safe build task only when the owner explicitly names the task ID and asks to run it.',
+            description: 'Legacy manual execution entry point. Approved tasks now start automatically when approved; use approve_task instead.',
             parameters: {
                 type: 'object',
                 properties: { task_id: { type: 'integer', minimum: 1 } },
@@ -2360,7 +2368,7 @@ async function executeAiTool(name, args = {}, fromOwner = true, ownerMessage = n
 
         case 'approve_task':
             return fromOwner && isExplicitTaskApproval(ownerMessage, args.task_id)
-                ? helpMode.approveTask(args.task_id)
+                ? approveAndRunTask(args.task_id)
                 : { ok: false, reason: 'An explicit owner approval naming this task is required.' };
 
         case 'cancel_task':
@@ -2858,14 +2866,14 @@ function sendCommand(command) {
     if (normalized.startsWith('drink ')) {
         const slot = Number(normalized.slice(6).trim());
         const result = requestPotionUseTask(slot);
-        return log(result.ok ? '[POTION] Task #' + result.task.id + ' queued and awaiting approval. Approve it, then use /run ' + result.task.id + '.' : '[POTION] ' + result.reason);
+        return log(result.ok ? '[POTION] Task #' + result.task.id + ' queued for approval; it will execute automatically once approved.' : '[POTION] ' + result.reason);
     }
     if (normalized.startsWith('discard ')) {
         const parts = normalized.slice(8).trim().split(/\s+/);
         const itemName = parts[0];
         const count = Number(parts[1]);
         const result = requestItemDisposalTask(itemName, count);
-        return log(result.ok ? '[DISCARD] Task #' + result.task.id + ' queued and awaiting approval. Approve it, then use /run ' + result.task.id + '.' : '[DISCARD] ' + result.reason);
+        return log(result.ok ? '[DISCARD] Task #' + result.task.id + ' queued for approval; it will execute automatically once approved.' : '[DISCARD] ' + result.reason);
     }
     if (normalized.startsWith('transfer ')) {
         const parts = normalized.slice(9).trim().split(/\s+/);
@@ -2873,7 +2881,7 @@ function sendCommand(command) {
         const itemName = parts[1];
         const count = Number(parts[2]);
         const result = requestChestTransferTask(direction, itemName, count);
-        return log(result.ok ? '[TRANSFER] Task #' + result.task.id + ' queued and awaiting approval. Approve it, then use /run ' + result.task.id + '.' : '[TRANSFER] ' + result.reason);
+        return log(result.ok ? '[TRANSFER] Task #' + result.task.id + ' queued for approval; it will execute automatically once approved.' : '[TRANSFER] ' + result.reason);
     }
     if (normalized.startsWith('item ')) return printItemAdvice(value.replace(/^\/?item\s+/i, '').trim());
     if (normalized === 'tasks') return printTasks();
