@@ -1789,7 +1789,7 @@ const AI_TOOLS = [
         type: 'function',
         function: {
             name: 'request_potion_use',
-            description: 'Queue a recognized beneficial drinkable potion from an exact inventory slot. Splash/lingering potions, unknown effects, and non-allowlisted potions are refused. Requires explicit approval and a separate run command.',
+            description: 'Queue a recognized beneficial drinkable potion from an exact inventory slot. Splash/lingering potions, unknown effects, and non-allowlisted potions are refused. Requires explicit owner approval; approval immediately starts execution.',
             parameters: {
                 type: 'object',
                 properties: { slot: { type: 'integer', minimum: 9, maximum: 44 } },
@@ -1802,7 +1802,7 @@ const AI_TOOLS = [
         type: 'function',
         function: {
             name: 'request_item_disposal',
-            description: 'Queue disposal of an exact item/count for explicit approval. Rare valuables, armor, tools, weapons, projectiles, and potions are blocked. Requires a separate run command after approval.',
+            description: 'Queue disposal of an exact item/count for explicit approval. Rare valuables, armor, tools, weapons, projectiles, and potions are blocked. Approval immediately starts execution; no second run command is needed.',
             parameters: {
                 type: 'object',
                 properties: {
@@ -1818,7 +1818,7 @@ const AI_TOOLS = [
         type: 'function',
         function: {
             name: 'request_chest_transfer',
-            description: 'Queue a deposit or withdrawal of an exact item/count from the nearest chest, trapped chest, or barrel. Protected items, gear, potions, and projectiles are refused. Requires explicit owner approval and a separate run command.',
+            description: 'Queue a deposit or withdrawal of an exact item/count from the nearest chest, trapped chest, or barrel. Protected items, gear, potions, and projectiles are refused. Requires explicit owner approval; approval immediately starts execution.',
             parameters: {
                 type: 'object',
                 properties: {
@@ -1888,7 +1888,7 @@ const AI_TOOLS = [
         type: 'function',
         function: {
             name: 'request_blueprint_build',
-            description: 'Queue a blueprint of up to 512 blocks for explicit owner approval. This is not execution; every target is preflight-checked and placement happens only after approval and a separate run command.',
+            description: 'Queue a blueprint of up to 512 blocks for explicit owner approval. This is not execution; every target is preflight-checked and placement starts automatically after approval.',
             parameters: {
                 type: 'object',
                 properties: {
