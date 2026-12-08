@@ -61,7 +61,7 @@
 
 ### Stage 6 — Building (preview and guarded placement implemented; live validation pending)
 - Blueprint validation and inventory preview.
-- Build batches limited to 16 blocks.
+- Blueprints and build batches limited to 512 blocks.
 - Explicit approval plus a separate run command.
 - Preflight rejects non-air targets, unknown registry entries, insufficient materials, out-of-range targets, and missing placement support.
 - Every placed block is verified; a failed batch stops immediately and already placed blocks are not automatically rolled back.
@@ -72,7 +72,7 @@
 
 ### Stage 8 — Integration and release (automated validation passing; live server test pending)
 - GitHub Actions validates dependency installation, automated tests, and JavaScript syntax.
-- Latest verified GitHub Actions run: 125 tests passed, 0 failed; dependency installation and JavaScript syntax checks also passed.
+- Latest previously verified GitHub Actions run: 125 tests passed, 0 failed; this change requires a fresh CI run.
 - A real MineBerry session must still be tested before declaring gameplay features production-ready.
 
 ## Default safety policy
