@@ -1,0 +1,54 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { findSafePath } = require('../help/navigation');
+
+class Vector {
+    constructor(x, y, z) { this.x = x; this.y = y; this.z = z; }
+}
+
+function makeBot({ blocked = [], hazards = [], unknown = [] } = {}) {
+    const set = (values, name, boundingBox) => new Map(values.map(([x, y, z]) =>
+        [[x, y, z].join(','), { name, boundingBox }]));
+    const blocks = new Map([
+        ...set(blocked, 'stone', 'block'),
+        ...set(hazards, 'water', 'empty')
+    ]);
+    const unknownStates = new Set(unknown.map(([x, y, z]) => [x, y, z].join(',')));
+    return {
+        entity: { position: new Vector(0.5, 1, 0.5) },
+        blockAt(position) {
+            const key = [position.x, position.y, position.z].join(',');
+            if (unknownStates.has(key)) return null;
+            if (blocks.has(key)) return blocks.get(key);
+            if (position.y === 0) return { name: 'stone', boundingBox: 'block' };
+            return { name: 'air', boundingBox: 'empty' };
+        }
+    };
+}
+
+test('safe path finder returns a bounded route across known flat footing', () => {
+    const result = findSafePath(makeBot(), { x: 5.5, y: 1, z: 0.5 });
+    assert.equal(result.ok, true);
+    assert.ok(result.path.length > 0);
+    assert.ok(result.path.length <= 4);
+});
+
+test('safe path finder routes around a solid obstacle instead of walking through it', () => {
+    const bot = makeBot({ blocked: [[1, 1, 0], [1, 2, 0]] });
+    const result = findSafePath(bot, { x: 4.5, y: 1, z: 0.5 });
+    assert.equal(result.ok, true);
+    assert.ok(result.path.some(node => node.z !== 0));
+});
+
+test('safe path finder refuses hazards and unknown block states', () => {
+    const hazard = makeBot({ hazards: [[1, 1, 0]] });
+    const hazardResult = findSafePath(hazard, { x: 4.5, y: 1, z: 0.5 });
+    assert.equal(hazardResult.ok, true);
+    assert.ok(hazardResult.path.some(node => node.z !== 0));
+
+    const unknown = makeBot({ unknown: [[0, 1, 0], [0, 2, 0]] });
+    const unknownResult = findSafePath(unknown, { x: 4.5, y: 1, z: 0.5 });
+    assert.equal(unknownResult.ok, false);
+});

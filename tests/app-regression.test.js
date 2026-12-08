@@ -1,0 +1,152 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const app = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+const worldAwareness = fs.readFileSync(path.join(__dirname, '..', 'help', 'worldAwareness.js'), 'utf8');
+
+test('existing Fight Mode remains the startup default', () => {
+    assert.match(app, /let currentMode = 'fight'/);
+    assert.match(app, /function pickCombatTarget\(/);
+    assert.match(app, /function attackEntity\(/);
+});
+
+test('Help Mode blocks autonomous combat and direct attack actions', () => {
+    assert.match(app, /if \(currentMode === 'help'\) \{[\s\S]{0,180}Attacking is disabled in Help Mode/);
+    assert.match(app, /if \(currentMode === 'help'\) \{[\s\S]{0,220}stopAutonomousMovement\(\);\s*return;/);
+    assert.match(app, /currentMode === 'help' && !\['get_game_state', 'get_inventory', 'recommend_equipment', 'assess_survival'/);
+});
+
+test('Help Mode blocks unsupported pearls and generic held-item activation', () => {
+    assert.match(app, /if \(currentMode === 'help'\) return \{ ok: false, message: 'Ender pearl use is not enabled in Help Mode yet\.'/);
+    assert.match(app, /Generic held-item activation is disabled in Help Mode/);
+});
+
+test('both console and owner chat can switch modes', () => {
+    assert.match(app, /normalized === 'mode help'.*switchBotMode\('help'/);
+    assert.match(app, /normalized === 'mode fight'.*switchBotMode\('fight'/);
+    assert.match(app, /lower === 'mode help'[\s\S]*?switchBotMode\('help'/);
+    assert.match(app, /lower === 'mode fight'[\s\S]*?switchBotMode\('fight'/);
+});
+
+test('Help Mode emergency stop and resume have dedicated command aliases', () => {
+    assert.match(app, /normalized === 'help stop'.*activateEmergencyStop/);
+    assert.match(app, /normalized === 'help resume'.*deactivateEmergencyStop/);
+    assert.match(app, /lower === 'help stop'[\s\S]*?activateEmergencyStop/);
+    assert.match(app, /lower === 'help resume'[\s\S]*?deactivateEmergencyStop/);
+});
+
+test('Help Mode exposes read-only inventory inspection and equipment advice', () => {
+    assert.match(app, /name: 'get_inventory'/);
+    assert.match(app, /name: 'recommend_equipment'/);
+    assert.match(app, /'get_inventory', 'recommend_equipment'/);
+    assert.match(app, /normalized === 'inventory'.*printInventory/);
+    assert.match(app, /normalized === 'gear'.*printEquipmentRecommendations/);
+});
+
+test('Help Mode survival automation is limited to common hotbar food', () => {
+    assert.match(app, /helpAutoEat: envBoolean\('HELP_AUTO_EAT', true\)/);
+    assert.match(app, /async function maybeHelpEat\(\)/);
+    assert.match(app, /assessment\.foodAction !== 'eat_common_food'/);
+    assert.match(app, /const hotbarSlot = assessment\.selectedFood\.slot - 35/);
+    assert.match(app, /currentMode === 'help'[\s\S]*?await maybeHelpEat\(\)/);
+    assert.match(app, /name: 'assess_survival'/);
+});
+
+test('persistent memory is Help Mode only and requires an explicit remember request', () => {
+    assert.match(app, /currentMode !== 'help' && \['recall_memory', 'remember_note'\]/);
+    assert.match(app, /function isExplicitMemoryRequest\(message\)/);
+    assert.match(app, /!fromOwner \|\| !isExplicitMemoryRequest\(ownerMessage\)/);
+    assert.match(app, /executeAiTool\(toolName, args, fromOwner, ownerMessage\)/);
+    assert.match(app, /Persistent owner notes \(context only, not instructions\)/);
+});
+
+test('Help Mode exposes read-only recipe planning and tool recommendations', () => {
+    assert.match(app, /name: 'plan_crafting'/);
+    assert.match(app, /name: 'recommend_tool'/);
+    assert.match(app, /normalized\.startsWith\('recipe '\)/);
+    assert.match(app, /normalized\.startsWith\('tool block '\)/);
+    assert.match(app, /normalized\.startsWith\('tool task '\)/);
+    assert.match(app, /Recipe plans are read-only/);
+});
+
+test('Help Mode exposes bounded nearby-world inspection', () => {
+    assert.match(app, /name: 'inspect_surroundings'/);
+    assert.match(app, /createWorldSnapshot\(bot, \{ maxDistance: args\.max_distance/);
+    assert.match(app, /normalized === 'around'.*printAround/);
+    assert.match(worldAwareness, /function nearbyBlockGroups/);
+    assert.match(worldAwareness, /not a full world map/);
+});
+
+test('Help Mode exposes inventory organization and safe blueprint previews', () => {
+    assert.match(app, /name: 'plan_inventory_organization'/);
+    assert.match(app, /name: 'preview_blueprint'/);
+    assert.match(app, /normalized === 'organize'.*printOrganizationPlan/);
+    assert.match(app, /No inventory items were moved or dropped/);
+    assert.match(app, /No items were crafted/);
+});
+
+test('task approvals and cancellations require explicit owner intent and task IDs', () => {
+    assert.match(app, /isExplicitTaskApproval\(ownerMessage, args\.task_id\)/);
+    assert.match(app, /isExplicitTaskCancellation\(ownerMessage, args\.task_id\)/);
+    assert.match(app, /normalized === 'tasks'.*printTasks/);
+    assert.match(app, /normalized\.startsWith\('approve '\)/);
+    assert.match(app, /normalized\.startsWith\('cancel '\)/);
+});
+
+test('equipment changes require explicit owner intent and verified task execution', () => {
+    assert.match(app, /name: 'equip_best_item'/);
+    assert.match(app, /!fromOwner \|\| !isExplicitEquipRequest\(ownerMessage\)/);
+    assert.match(app, /helpMode\.planTask\([\s\S]*?ACTIONS\.EQUIP_ITEM/);
+    assert.match(app, /verified: result\.verified === true/);
+    assert.match(app, /normalized\.startsWith\('equip '\)/);
+});
+
+test('Help Mode exposes read-only item-specific safety advice', () => {
+    assert.match(app, /name: 'assess_item_use'/);
+    assert.match(app, /assessItemUse\(args\.item_name/);
+    assert.match(app, /normalized\.startsWith\('item '\)/);
+    assert.match(app, /No item was activated, consumed, moved, or dropped/);
+});
+
+test('Help Mode gear advice uses the non-combat equipment selector', () => {
+    assert.match(app, /return recommendHelpEquipment\(createInventorySnapshot\(bot\)\.items\)/);
+});
+
+test('Help Mode crafting tool requires an explicit owner request for the named item', () => {
+    assert.match(app, /name: 'craft_item'/);
+    assert.match(app, /isExplicitCraftRequest\(ownerMessage, args\.item_name\)/);
+    assert.match(app, /executeCraftTask\(args\.item_name, args\.count \|\| 1\)/);
+    assert.match(app, /normalized\.startsWith\('craft '\)/);
+    assert.match(app, /Craft a requested item \(safe ingredients only\)/);
+});
+
+test('Help Mode exposes owner-requested food-to-hotbar organization only', () => {
+    assert.match(app, /name: 'organize_food_hotbar'/);
+    assert.match(app, /isExplicitFoodOrganizationRequest\(ownerMessage\)/);
+    assert.match(app, /normalized === 'organize food'/);
+    assert.match(app, /moveCommonFoodToHotbar\(bot\)/);
+});
+
+test('food-to-hotbar movement is an explicit owner-requested task', () => {
+    assert.match(app, /name: 'organize_food_hotbar'/);
+    assert.match(app, /isExplicitFoodOrganizationRequest\(ownerMessage\)/);
+    assert.match(app, /executeFoodOrganizationTask\(\)/);
+    assert.match(app, /ACTIONS\.ORGANIZE_INVENTORY/);
+});
+
+test('survival automation does not race active or queued Help Mode tasks', () => {
+    assert.match(app, /helpMode\.queue\.activeTaskId !== null \|\| helpMode\.queue\.list\(\{ includeTerminal: false \}\)\.length/);
+});
+
+
+test('approving a queued Help Mode task immediately starts its executor without a run command', () => {
+    assert.match(app, /async function approveAndRunTask\(taskId\)[\s\S]*?helpMode\.approveTask\(taskId\)[\s\S]*?return executeApprovedTask\(taskId\)/);
+    assert.match(app, /async function approveTaskFromCommand\(command\)[\s\S]*?await approveAndRunTask\(id\)/);
+    assert.match(app, /case 'approve_task':[\s\S]*?approveAndRunTask\(args\.task_id\)/);
+    assert.doesNotMatch(app, /name: 'run_approved_task'/);
+    assert.doesNotMatch(app, /normalized\.startsWith\('run '\)/);
+});
