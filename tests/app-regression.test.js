@@ -141,3 +141,12 @@ test('food-to-hotbar movement is an explicit owner-requested task', () => {
 test('survival automation does not race active or queued Help Mode tasks', () => {
     assert.match(app, /helpMode\.queue\.activeTaskId !== null \|\| helpMode\.queue\.list\(\{ includeTerminal: false \}\)\.length/);
 });
+
+
+test('approving a queued Help Mode task immediately starts its executor without a run command', () => {
+    assert.match(app, /async function approveAndRunTask\(taskId\)[\s\S]*?helpMode\.approveTask\(taskId\)[\s\S]*?return executeApprovedTask\(taskId\)/);
+    assert.match(app, /async function approveTaskFromCommand\(command\)[\s\S]*?await approveAndRunTask\(id\)/);
+    assert.match(app, /case 'approve_task':[\s\S]*?approveAndRunTask\(args\.task_id\)/);
+    assert.doesNotMatch(app, /name: 'run_approved_task'/);
+    assert.doesNotMatch(app, /normalized\.startsWith\('run '\)/);
+});
