@@ -49,7 +49,7 @@
 ### Stage 4 — Crafting and tool advice (implemented; live validation pending)
 - Registry-based recipe planning and crafting-table checks.
 - Safe crafting only with fully identified, non-protected ingredients.
-- Protected/rare ingredients enter an approval queue and require a separate run command.
+- Protected/rare ingredients enter an approval queue and execute automatically once approved.
 - Missing/unknown recipe input metadata always fails closed.
 - Block/task tool recommendations.
 
@@ -62,7 +62,7 @@
 ### Stage 6 — Building (preview and guarded placement implemented; live validation pending)
 - Blueprint validation and inventory preview.
 - Blueprints and build batches limited to 512 blocks.
-- Explicit approval plus a separate run command.
+- Explicit approval followed by automatic execution.
 - Preflight rejects non-air targets, unknown registry entries, insufficient materials, out-of-range targets, and missing placement support.
 - Every placed block is verified; a failed batch stops immediately and already placed blocks are not automatically rolled back.
 
@@ -80,8 +80,8 @@
 - Read-only observation is allowed.
 - Common food may be automated when explicitly enabled.
 - Equipment changes require an owner request.
-- Safe crafting requires an owner request; protected/rare ingredients require task approval and a separate run command.
-- Blueprint placement, chest transfers, and item disposal require task approval and a separate run command.
+- Safe crafting requires an owner request; protected/rare ingredients require task approval, then execute automatically.
+- Blueprint placement, chest transfers, and item disposal require task approval, then execute automatically.
 - Chest transfers and disposal require exact item names and counts; protected valuables, gear, potions, and projectiles are refused.
 - Unknown item/recipe metadata fails closed.
 - Help Mode never attacks players or mobs and does not use generic held-item activation.
