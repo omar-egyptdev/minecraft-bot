@@ -38,13 +38,13 @@
 - Inventory snapshots, item classification, equipment recommendations, and explicit verified equipment changes.
 - Survival assessment and optional common-food automation.
 - Read-only organization plan, one-stack ordinary-food hotbar move, protected-stack-safe main-inventory sorting, and exact-identity stack consolidation when the client range-transfer API is available.
-- Exact-count chest transfers through approval and separate execution.
-- Exact-count item disposal through approval and separate execution; protected items, ambiguous NBT/component variants, and dangerous categories are refused.
+- Exact-count chest transfers through approval, then automatic execution.
+- Exact-count item disposal through approval, then automatic execution; protected items, ambiguous NBT/component variants, and dangerous categories are refused.
 
 ### Stage 3 — Memory and item intelligence (implemented; conservative approved potion use enabled)
 - Bounded JSONL owner-approved memory with malformed-record handling and secret filtering.
 - Item-specific safety advice.
-- Read-only potion metadata extraction from exposed NBT/components. A conservative beneficial drinkable-potion allowlist supports explicit approval and separate execution; splash/lingering and unknown effects remain blocked.
+- Read-only potion metadata extraction from exposed NBT/components. A conservative beneficial drinkable-potion allowlist supports explicit approval followed by automatic execution; splash/lingering and unknown effects remain blocked.
 
 ### Stage 4 — Crafting and tool advice (implemented; live validation pending)
 - Registry-based recipe planning and crafting-table checks.
@@ -73,7 +73,7 @@
 ### Stage 8 — Integration and release (automated validation passing; live server test pending)
 - GitHub Actions validates dependency installation, automated tests, and JavaScript syntax.
 - Latest GitHub Actions run: 120 tests passed, 0 failed; dependency installation and JavaScript syntax checks passed.
-- A real MineBerry session must still be tested before declaring gameplay features production-ready.
+- A real MineBerry session must still be tested before declaring gameplay features production-ready. Approved queued tasks now start automatically; no separate run command is required.
 
 ## Default safety policy
 
