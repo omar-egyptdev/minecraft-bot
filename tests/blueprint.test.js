@@ -42,7 +42,7 @@ test('blueprint rejects dangerous blocks, duplicate coordinates, and out-of-boun
         blocks: [
             { x: 0, y: 0, z: 0, name: 'lava' },
             { x: 0, y: 0, z: 0, name: 'stone' },
-            { x: 16, y: 0, z: 0, name: 'stone' }
+            { x: 32, y: 0, z: 0, name: 'stone' }
         ]
     }, registry);
     assert.equal(result.valid, false);
@@ -50,11 +50,11 @@ test('blueprint rejects dangerous blocks, duplicate coordinates, and out-of-boun
     assert.ok(result.errors.some(error => /outside/.test(error)));
 });
 
-test('blueprint rejects unknown blocks and oversized plans', () => {
+test('blueprint rejects unknown blocks and plans over 512 blocks', () => {
     const unknown = validateBlueprint({ name: 'x', blocks: [{ x: 0, y: 0, z: 0, name: 'not_real' }] }, registry);
     assert.equal(unknown.valid, false);
     assert.match(unknown.errors[0], /Unknown block/);
-    const huge = validateBlueprint({ name: 'too big', blocks: Array(257).fill({ x: 0, y: 0, z: 0, name: 'stone' }) }, registry);
+    const huge = validateBlueprint({ name: 'too big', blocks: Array(513).fill({ x: 0, y: 0, z: 0, name: 'stone' }) }, registry);
     assert.equal(huge.valid, false);
-    assert.ok(huge.errors.some(error => /256-block/.test(error)));
+    assert.ok(huge.errors.some(error => /512-block/.test(error)));
 });
