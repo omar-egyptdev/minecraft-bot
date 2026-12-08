@@ -59,7 +59,11 @@ test('build preflight refuses insufficient inventory and batches over 512 blocks
     assert.equal(oversized.ok, false);
 });
 
-test('build batch limit is 512 blocks', () => {\n    assert.equal(require('../help/build').MAX_BUILD_PLACEMENTS, 512);\n});\n\ntest('blueprint placement verifies each placed block against the world state', async () => {
+test('build batch limit is 512 blocks', () => {
+    assert.equal(require('../help/build').MAX_BUILD_PLACEMENTS, 512);
+});
+
+test('blueprint placement verifies each placed block against the world state', async () => {
     const { placeBlueprintBatch } = require('../help/build');
     const slots = Array(46).fill(null);
     slots[41] = { name: 'stone', type: 1, count: 2 };
