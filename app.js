@@ -1109,17 +1109,17 @@ async function autonomousTick() {
             lastAdventurePlanAt = Date.now();
             if (latestAdventurePlan.changed) log(`[ADVENTURE] Goal: ${latestAdventurePlan.goal} — ${latestAdventurePlan.reason}`);
         }
+        if (latestAdventurePlan?.goal === ADVENTURE_GOALS.EAT && await maybeAdventureEat()) {
+            resetAdventureNavigation();
+            stopAutonomousMovement();
+            return;
+        }
         const returnTrigger = getSafeReturnTrigger(adventureSafeReturn, {
             health: bot.health,
             emptySlots: adventureEmptyInventorySlots()
         });
         if (returnTrigger && requestSafeReturn(adventureSafeReturn, returnTrigger)) {
             log(`[ADVENTURE] Safe return requested: ${returnTrigger}.`);
-        }
-        if (latestAdventurePlan?.goal === ADVENTURE_GOALS.EAT && await maybeAdventureEat()) {
-            resetAdventureNavigation();
-            stopAutonomousMovement();
-            return;
         }
         if (processAdventureSafeReturn()) return;
         if (latestAdventurePlan?.goal === ADVENTURE_GOALS.FOLLOW_OWNER && followOwner) {
