@@ -1,6 +1,6 @@
 'use strict';
 
-const { planCrafting, inspectCraftingApproval, executeCrafting } = require('../help/crafting');
+const { planCrafting, inspectCraftingApproval, executeCrafting, findNearbyCraftingTable } = require('../help/crafting');
 const { createInventorySnapshot } = require('../help/inventory');
 const { equipBestItem } = require('../help/equipment');
 
@@ -69,13 +69,14 @@ function planAdventureCrafting(bot) {
     }
 
     const hasTableItem = countNamed(items, 'crafting_table') > 0;
-    const tableNearby = Boolean(require('../help/crafting').findNearbyCraftingTable(bot));
+    const tableNearby = Boolean(findNearbyCraftingTable(bot));
     if (!tableNearby && !hasTableItem && items.some(item => /_planks$/.test(item.name) && item.count >= 4)) {
         const candidate = safeCraftPlan(bot, 'crafting_table', 1);
         if (candidate.ok) return { actionable: true, action: 'craft', itemName: 'crafting_table', count: 1, stage: 'crafting_table', reason: 'Craft a crafting table from four available planks; place it nearby to unlock tool recipes.', plan: candidate.plan };
     }
     if (!tableNearby) {
-        return { actionable: false, blocked: hasTableItem, reason: hasTableItem ? 'A crafting table is in inventory but must be placed before tool recipes can be used.' : 'A nearby crafting table is needed before tool progression can continue.' };
+        if (hasTableItem) return { actionable: true, action: 'place_crafting_table', stage: 'place_crafting_table', reason: 'Place the crafted table at a nearby safe, empty position.' };
+        return { actionable: false, blocked: false, reason: 'A nearby crafting table is needed before tool progression can continue.' };
     }
 
     for (const role of TOOL_ROLES) {
@@ -97,7 +98,81 @@ function planAdventureCrafting(bot) {
     return { actionable: false, reason: 'No safe tool upgrade is currently craftable from available materials.' };
 }
 
+
+function isAirBlock(block) {
+    return Boolean(block && (['air', 'cave_air', 'void_air'].includes(block.name) || block.boundingBox === 'empty'));
+}
+
+function findCraftingTablePlacement(bot) {
+    const position = bot?.entity?.position;
+    if (!position || typeof position.offset !== 'function' || typeof bot?.blockAt !== 'function') return null;
+    const baseY = Math.floor(position.y);
+    const offsets = [
+        [1, 0], [-1, 0], [0, 1], [0, -1],
+        [1, 1], [1, -1], [-1, 1], [-1, -1],
+        [2, 0], [-2, 0], [0, 2], [0, -2]
+    ];
+    for (const [dx, dz] of offsets) {
+        const target = position.offset(dx, baseY - position.y, dz);
+        const supportPosition = target.offset(0, -1, 0);
+        let space, headSpace, support;
+        try {
+            space = bot.blockAt(target);
+            headSpace = bot.blockAt(target.offset(0, 1, 0));
+            support = bot.blockAt(supportPosition);
+        } catch { continue; }
+        if (!isAirBlock(space) || !isAirBlock(headSpace) ||
+            !support || support.boundingBox !== 'block' ||
+            /^(?:water|flowing_water|lava|flowing_lava)$/.test(support.name || '')) continue;
+        const center = target.offset(0.5, 0, 0.5);
+        if (typeof position.distanceTo === 'function' && position.distanceTo(center) > 4.5) continue;
+        return { target, support };
+    }
+    return null;
+}
+
+async function placeAdventureCraftingTable(bot) {
+    if (!bot?.inventory?.slots || typeof bot.equip !== 'function' ||
+        typeof bot.placeBlock !== 'function' || typeof bot.blockAt !== 'function') {
+        return { ok: false, verified: false, reason: 'Crafting-table placement APIs are unavailable.' };
+    }
+    if (findNearbyCraftingTable(bot)) {
+        return { ok: true, verified: true, alreadyPlaced: true, reason: 'A crafting table is already nearby.' };
+    }
+    const item = bot.inventory.slots.slice(5).map((entry, index) => entry ? { ...entry, slot: index + 5 } : null)
+        .find(entry => entry && entry.name === 'crafting_table' && entry.count > 0);
+    if (!item) return { ok: false, verified: false, reason: 'No crafting table is available in inventory.' };
+    const spot = findCraftingTablePlacement(bot);
+    if (!spot) return { ok: false, verified: false, reason: 'No safe empty placement spot with solid support was found nearby.' };
+
+    const previous = bot.heldItem || null;
+    try {
+        await bot.equip(item, 'hand');
+        if (typeof bot.lookAt === 'function') {
+            await bot.lookAt(spot.support.position.offset(0.5, 1, 0.5), true);
+        }
+        const face = spot.support.position.offset(0, 1, 0).subtract(spot.support.position);
+        await bot.placeBlock(spot.support, face);
+        await new Promise(resolve => setTimeout(resolve, 350));
+        const placed = bot.blockAt(spot.target);
+        const verified = Boolean(placed && placed.name === 'crafting_table');
+        return {
+            ok: verified,
+            verified,
+            position: { x: spot.target.x, y: spot.target.y, z: spot.target.z },
+            reason: verified ? 'Crafting table placement verified in the world.' : 'Placement returned but the target block is not a crafting table.'
+        };
+    } catch (error) {
+        return { ok: false, verified: false, reason: 'Crafting-table placement failed: ' + error.message };
+    } finally {
+        if (previous) {
+            try { await bot.equip(previous, 'hand'); } catch {}
+        }
+    }
+}
+
 async function executeAdventureCrafting(bot, action) {
+    if (action?.action === 'place_crafting_table') return placeAdventureCraftingTable(bot);
     if (!action || action.action !== 'craft' || !action.itemName) {
         return { ok: false, verified: false, reason: 'No valid Adventure crafting action was supplied.' };
     }
@@ -123,6 +198,9 @@ module.exports = {
     TOOL_ROLES,
     toolRank,
     findCurrentTool,
+    isAirBlock,
+    findCraftingTablePlacement,
+    placeAdventureCraftingTable,
     planAdventureCrafting,
     executeAdventureCrafting
 };
