@@ -109,6 +109,8 @@ const CONFIG = {
     foodThreshold: envNumber('FOOD_THRESHOLD', 12, 4, 19),
     helpAutoEat: envBoolean('HELP_AUTO_EAT', true),
     helpFoodThreshold: envNumber('HELP_FOOD_THRESHOLD', 12, 4, 19),
+    adventureAutoEat: envBoolean('ADVENTURE_AUTO_EAT', true),
+    adventureFoodThreshold: envNumber('ADVENTURE_FOOD_THRESHOLD', 12, 4, 19),
     chaseRange: envNumber('CHASE_RANGE', 8, 4, 16),
     attackRange: envNumber('ATTACK_RANGE', 3.4, 2.5, 4.5)
 };
@@ -120,7 +122,7 @@ const AI_ENABLED = Boolean(CONFIG.aiAccountId && CONFIG.aiToken && typeof fetch 
 // ============================================
 
 const helpMode = createHelpMode();
-const adventureMode = createAdventureMode();
+const adventureMode = createAdventureMode({ foodThreshold: CONFIG.adventureFoodThreshold });
 const helpMemory = new MemoryStore({ filePath: path.join(__dirname, 'memory', 'help-memory.jsonl'), maxRecords: 300 });
 let currentMode = 'fight'; // Preserve the existing behavior as the startup default.
 let lastAdventurePlanAt = 0;
@@ -828,6 +830,21 @@ async function maybeUseFood() {
     return false;
 }
 
+async function maybeAdventureEat() {
+    if (!CONFIG.adventureAutoEat || consumingItem || emergencyStopped || !spawned || !bot.entity || !Number.isFinite(bot.food)) return false;
+    if (bot.food > CONFIG.adventureFoodThreshold || Date.now() - lastFoodAt < 8000) return false;
+    const inventory = createInventorySnapshot(bot);
+    const assessment = assessSurvival(
+        { health: bot.health, food: bot.food },
+        inventory,
+        { autoEatCommonFood: true, foodThreshold: CONFIG.adventureFoodThreshold }
+    );
+    if (assessment.foodAction !== 'eat_common_food' || !assessment.selectedFood) return false;
+    const hotbarSlot = assessment.selectedFood.slot - 35;
+    if (!Number.isInteger(hotbarSlot) || hotbarSlot < 1 || hotbarSlot > 9) return false;
+    return Boolean(await consumeHotbarItem(hotbarSlot, `Adventure Mode hunger is ${roundNumber(bot.food)}/20`));
+}
+
 async function maybeHelpEat() {
     if (!CONFIG.helpAutoEat || consumingItem || emergencyStopped || !spawned || !bot.entity || !Number.isFinite(bot.food)) return false;
     if (helpMode.queue.activeTaskId !== null || helpMode.queue.list({ includeTerminal: false }).length) return false;
@@ -1020,7 +1037,7 @@ async function autonomousTick() {
                 emergencyStopped,
                 health: bot.health,
                 food: bot.food,
-                foodCount: inventory.categories?.food || 0,
+                foodCount: inventory.items.filter(item => item.isCommonFood).reduce((total, item) => total + item.count, 0),
                 hasHotbarFood: inventory.items.some(item => item.slot >= 36 && item.slot <= 44 && item.isCommonFood),
                 followOwner,
                 ownerDistance
@@ -1028,7 +1045,7 @@ async function autonomousTick() {
             lastAdventurePlanAt = Date.now();
             if (latestAdventurePlan.changed) log(`[ADVENTURE] Goal: ${latestAdventurePlan.goal} — ${latestAdventurePlan.reason}`);
         }
-        if (latestAdventurePlan?.goal === ADVENTURE_GOALS.EAT && await maybeHelpEat()) {
+        if (latestAdventurePlan?.goal === ADVENTURE_GOALS.EAT && await maybeAdventureEat()) {
             stopAutonomousMovement();
             return;
         }
