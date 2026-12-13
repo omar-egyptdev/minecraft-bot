@@ -12,7 +12,7 @@ function makeBot({ blocks = {}, positions = [] } = {}) {
     const registry = { blocksByName: {} };
     let id = 1;
     for (const name of ['oak_log', 'spruce_log', 'birch_log', 'jungle_log', 'acacia_log',
-        'dark_oak_log', 'mangrove_log', 'cherry_log', 'wheat', 'carrots', 'potatoes', 'beetroots']) {
+        'dark_oak_log', 'mangrove_log', 'cherry_log', 'carrots', 'potatoes', 'beetroots']) {
         registry.blocksByName[name] = { id: id++ };
     }
     return {
@@ -56,20 +56,20 @@ test('scanner finds only mature crops with safe adjacent footing', () => {
     const bot = makeBot({
         positions: [new Vector(2, 1, 0), new Vector(3, 1, 0)],
         blocks: {
-            '2,1,0': { name: 'wheat', diggable: true, getProperties: () => ({ age: 7 }) },
+            '2,1,0': { name: 'carrots', diggable: true, getProperties: () => ({ age: 7 }) },
             '3,1,0': { name: 'carrots', diggable: true, getProperties: () => ({ age: 4 }) }
         }
     });
     const result = scanAdventureResources(bot);
     assert.equal(result.food.length, 1);
-    assert.equal(result.food[0].block, 'wheat');
+    assert.equal(result.food[0].block, 'carrots');
     assert.equal(result.food[0].age, 7);
 });
 
 test('scanner rejects unknown maturity and unsafe/no-footing targets', () => {
     const bot = makeBot({
         positions: [new Vector(2, 1, 0)],
-        blocks: { '2,1,0': { name: 'wheat', diggable: true, getProperties: () => ({}) } }
+        blocks: { '2,1,0': { name: 'carrots', diggable: true, getProperties: () => ({}) } }
     });
     const result = scanAdventureResources(bot);
     assert.equal(result.food.length, 0);
