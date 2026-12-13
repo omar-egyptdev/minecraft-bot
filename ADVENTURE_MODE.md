@@ -25,7 +25,7 @@ Adventure Mode scans a 12-block radius every five seconds while active. It repor
 - Food candidates: mature wheat, carrots, potatoes, and beetroot crops with a safe adjacent standing position. Immature crops are ignored.
 - `/adventure status` reports the nearest candidate and counts from the latest scan.
 
-This stage is discovery only. It does not move toward, dig, harvest, or replant any block. Those actions are deliberately left for the navigation and gathering stages.
+This stage does not dig, harvest, or replant any block. The next navigation stage adds a bounded route to a safe adjacent work tile. Harvesting and drop verification remain a separate stage.
 
 ## First foundation stage
 
@@ -37,6 +37,12 @@ The first stage establishes a deterministic goal planner and a strict boundary b
 4. When no urgent goal is available, the bot observes and waits.
 
 The planner may identify that food or wood gathering is needed and report visible candidates, but it will not pretend that gathering has happened. Until navigation, harvesting, and inventory-verification executors are implemented and tested, the planner marks those goals as blocked.
+
+## Safe resource navigation (stage 2)
+
+When the planner needs food or wood and a candidate is visible, Adventure Mode evaluates safe adjacent work tiles and chooses the shortest known-safe path. Routes are limited to 20 horizontal blocks and 600 visited nodes. The bot checks each waypoint again before moving, does not sprint, and stops if footing becomes unknown or hazardous. If no route exists, it waits and retries after a cooldown. It never walks onto the resource block itself.
+
+Navigation ends beside the target; it does not mine or harvest it. That is the next stage.
 
 ## Safety boundaries
 
