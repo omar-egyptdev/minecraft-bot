@@ -99,6 +99,18 @@ test('harvests a mature crop, verifies the drop, and replants on verified farmla
     assert.equal(result.replant.verified, true);
 });
 
+test('refuses to harvest crops when a verified replant item is unavailable', async () => {
+    const bot = makeBot({ blockName: 'carrots', withSeed: false });
+    let digCalls = 0;
+    bot.dig = async () => { digCalls++; };
+    const result = await gatherAdventureResource(bot, {
+        kind: 'food', block: 'carrots', position: { x: 2, y: 1, z: 0 }
+    });
+    assert.equal(result.ok, false);
+    assert.match(result.reason, /replant item/);
+    assert.equal(digCalls, 0);
+});
+
 test('does not report success when the expected drop never enters inventory', async () => {
     const bot = makeBot({ addDrop: false });
     const result = await gatherAdventureResource(bot, woodTarget, { dropTimeoutMs: 100 });
