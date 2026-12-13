@@ -13,6 +13,7 @@ const path = require('path');
 const { createRequire } = require('module');
 const { uIOhook, UiohookKey } = require('uiohook-napi');
 const { createHelpMode, createInventorySnapshot, recommendEquipment, assessSurvival, MemoryStore, planCrafting, inspectCraftingApproval, recommendToolForBlock, recommendToolForTask, createWorldSnapshot, planInventoryOrganization, previewBlueprint, equipBestItem, isExplicitEquipRequest, recommendHelpEquipment, assessItemUse, executeCrafting, isExplicitCraftRequest, moveCommonFoodToHotbar, isExplicitFoodOrganizationRequest, sortInventorySafely, validateBuildEnvironment, placeBlueprintBatch, MAX_BUILD_PLACEMENTS, validateTransferRequest, executeChestTransfer, validateDisposalRequest, disposeInventoryItem, inspectPotionForUse, useApprovedPotion, findSafePath, isWalkable, ACTIONS } = require('./help');
+const { createAdventureMode, ADVENTURE_GOALS } = require('./adventure/planner');
 
 // ============================================
 // CONFIGURATION (.env)
@@ -108,6 +109,8 @@ const CONFIG = {
     foodThreshold: envNumber('FOOD_THRESHOLD', 12, 4, 19),
     helpAutoEat: envBoolean('HELP_AUTO_EAT', true),
     helpFoodThreshold: envNumber('HELP_FOOD_THRESHOLD', 12, 4, 19),
+    adventureAutoEat: envBoolean('ADVENTURE_AUTO_EAT', true),
+    adventureFoodThreshold: envNumber('ADVENTURE_FOOD_THRESHOLD', 12, 4, 19),
     chaseRange: envNumber('CHASE_RANGE', 8, 4, 16),
     attackRange: envNumber('ATTACK_RANGE', 3.4, 2.5, 4.5)
 };
@@ -119,8 +122,11 @@ const AI_ENABLED = Boolean(CONFIG.aiAccountId && CONFIG.aiToken && typeof fetch 
 // ============================================
 
 const helpMode = createHelpMode();
+const adventureMode = createAdventureMode({ foodThreshold: CONFIG.adventureAutoEat ? CONFIG.adventureFoodThreshold : -1 });
 const helpMemory = new MemoryStore({ filePath: path.join(__dirname, 'memory', 'help-memory.jsonl'), maxRecords: 300 });
 let currentMode = 'fight'; // Preserve the existing behavior as the startup default.
+let lastAdventurePlanAt = 0;
+let latestAdventurePlan = null;
 
 let spawned = false;
 let registered = false;
@@ -824,6 +830,21 @@ async function maybeUseFood() {
     return false;
 }
 
+async function maybeAdventureEat() {
+    if (!CONFIG.adventureAutoEat || consumingItem || emergencyStopped || !spawned || !bot.entity || !Number.isFinite(bot.food)) return false;
+    if (bot.food > CONFIG.adventureFoodThreshold || Date.now() - lastFoodAt < 8000) return false;
+    const inventory = createInventorySnapshot(bot);
+    const assessment = assessSurvival(
+        { health: bot.health, food: bot.food },
+        inventory,
+        { autoEatCommonFood: true, foodThreshold: CONFIG.adventureFoodThreshold }
+    );
+    if (assessment.foodAction !== 'eat_common_food' || !assessment.selectedFood) return false;
+    const hotbarSlot = assessment.selectedFood.slot - 35;
+    if (!Number.isInteger(hotbarSlot) || hotbarSlot < 1 || hotbarSlot > 9) return false;
+    return Boolean(await consumeHotbarItem(hotbarSlot, `Adventure Mode hunger is ${roundNumber(bot.food)}/20`));
+}
+
 async function maybeHelpEat() {
     if (!CONFIG.helpAutoEat || consumingItem || emergencyStopped || !spawned || !bot.entity || !Number.isFinite(bot.food)) return false;
     if (helpMode.queue.activeTaskId !== null || helpMode.queue.list({ includeTerminal: false }).length) return false;
@@ -855,6 +876,9 @@ function faceEntity(entity) {
 function attackEntity(entity, source = 'AUTO') {
     if (currentMode === 'help') {
         return { ok: false, message: 'Attacking is disabled in Help Mode. Switch to Fight Mode first.' };
+    }
+    if (currentMode === 'adventure') {
+        return { ok: false, message: 'Attacking is disabled in Adventure Mode. Switch to Fight Mode first.' };
     }
     if (!spawned || !bot.entity || !entity || !entity.position) {
         return { ok: false, message: 'Target is unavailable.' };
@@ -905,6 +929,10 @@ function leftClick() {
 function rightClick() {
     if (currentMode === 'help') {
         log('[MODE] Generic held-item activation is disabled in Help Mode until item-specific handlers are available.');
+        return;
+    }
+    if (currentMode === 'adventure') {
+        log('[MODE] Generic held-item activation is disabled in Adventure Mode.');
         return;
     }
     if (!spawned || !bot.entity || emergencyStopped) return;
@@ -1004,8 +1032,39 @@ async function autonomousTick() {
     if (bot.health !== undefined && bot.health <= 0) return;
     if (consumingItem) return;
 
-    // Until the Help Mode survival module is integrated, do not run Fight Mode's
-    // golden-apple/food policy while Help Mode is active.
+    if (currentMode === 'adventure') {
+        if (Date.now() - lastAdventurePlanAt >= 1000) {
+            const inventory = createInventorySnapshot(bot);
+            const owner = getOwnerPlayer();
+            const ownerDistance = owner?.entity?.position
+                ? distanceBetween(bot.entity.position, owner.entity.position)
+                : null;
+            latestAdventurePlan = adventureMode.plan({
+                spawned: true,
+                emergencyStopped,
+                health: bot.health,
+                food: bot.food,
+                foodCount: inventory.items.filter(item => item.isCommonFood).reduce((total, item) => total + item.count, 0),
+                hasHotbarFood: inventory.items.some(item => item.slot >= 36 && item.slot <= 44 && item.isCommonFood),
+                followOwner,
+                ownerDistance
+            });
+            lastAdventurePlanAt = Date.now();
+            if (latestAdventurePlan.changed) log(`[ADVENTURE] Goal: ${latestAdventurePlan.goal} — ${latestAdventurePlan.reason}`);
+        }
+        if (latestAdventurePlan?.goal === ADVENTURE_GOALS.EAT && await maybeAdventureEat()) {
+            stopAutonomousMovement();
+            return;
+        }
+        if (latestAdventurePlan?.goal === ADVENTURE_GOALS.FOLLOW_OWNER && followOwner) {
+            runFollowOwner();
+            return;
+        }
+        stopAutonomousMovement();
+        return;
+    }
+
+    // Help Mode remains owner-directed and never runs Fight Mode's combat policy.
     if (currentMode === 'help') {
         if (await maybeHelpEat()) {
             stopAutonomousMovement();
@@ -1100,14 +1159,14 @@ function runFollowOwner() {
         return;
     }
 
-    const maxDistance = currentMode === 'help' ? 20 : 32;
+    const maxDistance = (currentMode === 'help' || currentMode === 'adventure') ? 20 : 32;
     if (distance > maxDistance) {
         stopAutonomousMovement();
         resetHelpFollowPath();
         return;
     }
 
-    if (currentMode === 'help') {
+    if (currentMode === 'help' || currentMode === 'adventure') {
         const now = Date.now();
         const goalMoved = !helpFollowGoal ||
             Math.hypot(owner.entity.position.x - helpFollowGoal.x, owner.entity.position.z - helpFollowGoal.z) > 2;
@@ -1225,8 +1284,8 @@ function getGameState() {
 
 function switchBotMode(nextMode, source = 'Owner') {
     const requested = String(nextMode || '').toLowerCase();
-    if (!['fight', 'help'].includes(requested)) {
-        log('[MODE] Usage: /mode help or /mode fight');
+    if (!['fight', 'help', 'adventure'].includes(requested)) {
+        log('[MODE] Usage: /mode fight, /mode help, or /mode adventure');
         return false;
     }
     if (currentMode === requested) {
@@ -1234,11 +1293,16 @@ function switchBotMode(nextMode, source = 'Owner') {
         return true;
     }
     stopAutonomousMovement();
-    followOwner = false;
+    followOwner = requested === 'adventure' ? CONFIG.autoFollowOwner : false;
     resetHelpFollowPath();
     currentMode = requested;
+    adventureMode.reset();
+    latestAdventurePlan = null;
+    lastAdventurePlanAt = 0;
     if (currentMode === 'help') {
-        log(`[MODE] Help Mode enabled by ${source}. Combat, chasing, pearls, and generic item-use tools are blocked until safe Help Mode handlers are implemented.`);
+        log(`[MODE] Help Mode enabled by ${source}. Existing owner-directed tasks, permissions, approvals, and safety rules remain active; combat is disabled.`);
+    } else if (currentMode === 'adventure') {
+        log(`[MODE] Adventure Mode enabled by ${source}. Autonomous survival planning is active; combat is disabled. Owner-follow: ${followOwner ? 'on' : 'off'}.`);
     } else {
         log(`[MODE] Fight Mode enabled by ${source}. Existing combat behavior is restored.`);
     }
@@ -2463,7 +2527,7 @@ async function executeAiTool(name, args = {}, fromOwner = true, ownerMessage = n
 
 
 async function runAiRequest(reason, ownerMessage = null) {
-    if (!AI_ENABLED || !spawned || !bot.entity || emergencyStopped) return;
+    if (currentMode === 'adventure' || !AI_ENABLED || !spawned || !bot.entity || emergencyStopped) return;
     if (aiBusy) {
         // Never drop an owner message just because the AI is mid-request: queue the latest one.
         if (reason === 'owner_chat' && ownerMessage) pendingOwnerMessage = ownerMessage;
@@ -2639,6 +2703,16 @@ function handleOwnerMessage(message) {
         sendOwnerMessage('Fight Mode enabled.');
         return;
     }
+    if (lower === 'mode adventure' || lower === 'adventure mode') {
+        switchBotMode('adventure', 'Owner chat');
+        sendOwnerMessage('Adventure Mode enabled. Survival planning is active; combat is disabled.');
+        return;
+    }
+    if (lower === 'adventure status') {
+        const plan = latestAdventurePlan || { goal: 'waiting', reason: 'Adventure Mode has not planned yet.' };
+        sendOwnerMessage(`Adventure ${currentMode === 'adventure' ? 'active' : 'inactive'}; goal ${plan.goal}: ${plan.reason}`);
+        return;
+    }
     if (['stop', 'pause', 'emergency stop', 'halt'].includes(lower)) {
         activateEmergencyStop('Owner requested stop in chat');
         return;
@@ -2732,6 +2806,11 @@ function handleOwnerMessage(message) {
         return;
     }
 
+    if (currentMode === 'adventure') {
+        sendOwnerMessage('Adventure Mode planning is deterministic for now. Use follow, stay, around, survival, or adventure status; gathering actions will arrive in later stages.');
+        return;
+    }
+
     if (AI_ENABLED) {
         runAiRequest('owner_chat', content);
     } else {
@@ -2781,8 +2860,10 @@ function printHelp() {
     console.log(`
 ========== MINEBERRY BOT COMMANDS ==========
 
-/mode help           Switch to safe Help Mode
+/mode help           Switch to owner-directed Help Mode
+/mode adventure     Start autonomous survival Adventure Mode
 /mode fight          Switch to existing Fight Mode
+/adventure status    Show the current Adventure Mode goal
 /say <message>       Send a normal Minecraft chat message
 /status              Show live bot, owner, health and hotbar state
 /inventory           List inventory contents and protected valuables
@@ -2918,6 +2999,12 @@ function sendCommand(command) {
     if (normalized === 'help resume') return deactivateEmergencyStop('Help Mode resume command');
     if (normalized === 'mode help') return switchBotMode('help', 'Console command');
     if (normalized === 'mode fight') return switchBotMode('fight', 'Console command');
+    if (normalized === 'mode adventure') return switchBotMode('adventure', 'Console command');
+    if (normalized === 'adventure status') {
+        const plan = latestAdventurePlan || { goal: 'waiting', reason: 'Adventure Mode has not planned yet.' };
+        log(`[ADVENTURE] Mode: ${currentMode}; goal: ${plan.goal}; ${plan.reason}`);
+        return;
+    }
     if (normalized === 'control') return enableControlMode();
     if (normalized === 'help') return printHelp();
     if (normalized === 'stop' || normalized === 'pause') return activateEmergencyStop('Console command');
@@ -3264,6 +3351,7 @@ function trackMatchAndKills(plain) {
 
 async function throwEnderPearl(targetName = null, source = 'BOT') {
     if (currentMode === 'help') return { ok: false, message: 'Ender pearl use is not enabled in Help Mode yet.' };
+    if (currentMode === 'adventure') return { ok: false, message: 'Ender pearl use is disabled in Adventure Mode.' };
     if (!spawned || !bot.entity || emergencyStopped) return { ok: false, message: 'Bot is not ready.' };
     if (consumingItem) return { ok: false, message: 'Busy using another item.' };
     if (Date.now() - lastPearlAt < 3000) return { ok: false, message: 'Ender pearl is on cooldown.' };
@@ -3382,7 +3470,7 @@ function startRuntimeLoops() {
     }
     if (AI_ENABLED && !aiInterval) {
         aiInterval = setInterval(() => {
-            if (currentMode === 'help' || emergencyStopped || controlMode || aiBusy || !spawned) return;
+            if (currentMode === 'help' || currentMode === 'adventure' || emergencyStopped || controlMode || aiBusy || !spawned) return;
             const inCombat = matchActive || revengeTarget || grudges.size > 0 || CONFIG.combatMode === 'always';
             if (!inCombat) return;
             // Avoid routine model calls when the area is empty. Combat itself stays local and fast.

@@ -32,6 +32,17 @@ test('both console and owner chat can switch modes', () => {
     assert.match(app, /lower === 'mode fight'[\s\S]*?switchBotMode\('fight'/);
 });
 
+test('Adventure Mode is isolated from Fight Mode and keeps Help Mode separate', () => {
+    assert.match(app, /\['fight', 'help', 'adventure'\]/);
+    assert.match(app, /normalized === 'mode adventure'.*switchBotMode\('adventure'/);
+    assert.match(app, /lower === 'mode adventure'[\s\S]*?switchBotMode\('adventure'/);
+    assert.match(app, /if \(currentMode === 'adventure'\) \{[\s\S]{0,1200}ADVENTURE_GOALS/);
+    assert.match(app, /if \(currentMode === 'adventure'\) \{\s*return \{ ok: false, message: 'Attacking is disabled in Adventure Mode/);
+    assert.match(app, /if \(currentMode === 'adventure'\) return \{ ok: false, message: 'Ender pearl use is disabled in Adventure Mode/);
+    assert.match(app, /if \(currentMode === 'help' \|\| currentMode === 'adventure' \|\| emergencyStopped/);
+    assert.match(app, /async function runAiRequest\(reason, ownerMessage = null\) \{\s*if \(currentMode === 'adventure'/);
+});
+
 test('Help Mode emergency stop and resume have dedicated command aliases', () => {
     assert.match(app, /normalized === 'help stop'.*activateEmergencyStop/);
     assert.match(app, /normalized === 'help resume'.*deactivateEmergencyStop/);
