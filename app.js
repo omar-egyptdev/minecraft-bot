@@ -857,8 +857,8 @@ function faceEntity(entity) {
 }
 
 function attackEntity(entity, source = 'AUTO') {
-    if (currentMode === 'help') {
-        return { ok: false, message: 'Attacking is disabled in Help Mode. Switch to Fight Mode first.' };
+    if (currentMode === 'help' || currentMode === 'adventure') {
+        return { ok: false, message: `Attacking is disabled in ${currentMode === 'adventure' ? 'Adventure' : 'Help'} Mode. Switch to Fight Mode first.` };
     }
     if (!spawned || !bot.entity || !entity || !entity.position) {
         return { ok: false, message: 'Target is unavailable.' };
@@ -907,8 +907,8 @@ function leftClick() {
 }
 
 function rightClick() {
-    if (currentMode === 'help') {
-        log('[MODE] Generic held-item activation is disabled in Help Mode until item-specific handlers are available.');
+    if (currentMode === 'help' || currentMode === 'adventure') {
+        log(`[MODE] Generic held-item activation is disabled in ${currentMode === 'adventure' ? 'Adventure' : 'Help'} Mode.`);
         return;
     }
     if (!spawned || !bot.entity || emergencyStopped) return;
@@ -1135,14 +1135,14 @@ function runFollowOwner() {
         return;
     }
 
-    const maxDistance = currentMode === 'help' ? 20 : 32;
+    const maxDistance = (currentMode === 'help' || currentMode === 'adventure') ? 20 : 32;
     if (distance > maxDistance) {
         stopAutonomousMovement();
         resetHelpFollowPath();
         return;
     }
 
-    if (currentMode === 'help') {
+    if (currentMode === 'help' || currentMode === 'adventure') {
         const now = Date.now();
         const goalMoved = !helpFollowGoal ||
             Math.hypot(owner.entity.position.x - helpFollowGoal.x, owner.entity.position.z - helpFollowGoal.z) > 2;
@@ -2503,7 +2503,7 @@ async function executeAiTool(name, args = {}, fromOwner = true, ownerMessage = n
 
 
 async function runAiRequest(reason, ownerMessage = null) {
-    if (!AI_ENABLED || !spawned || !bot.entity || emergencyStopped) return;
+    if (currentMode === 'adventure' || !AI_ENABLED || !spawned || !bot.entity || emergencyStopped) return;
     if (aiBusy) {
         // Never drop an owner message just because the AI is mid-request: queue the latest one.
         if (reason === 'owner_chat' && ownerMessage) pendingOwnerMessage = ownerMessage;
@@ -3326,7 +3326,7 @@ function trackMatchAndKills(plain) {
 }
 
 async function throwEnderPearl(targetName = null, source = 'BOT') {
-    if (currentMode === 'help') return { ok: false, message: 'Ender pearl use is not enabled in Help Mode yet.' };
+    if (currentMode === 'help' || currentMode === 'adventure') return { ok: false, message: `Ender pearl use is disabled in ${currentMode === 'adventure' ? 'Adventure' : 'Help'} Mode.` };
     if (!spawned || !bot.entity || emergencyStopped) return { ok: false, message: 'Bot is not ready.' };
     if (consumingItem) return { ok: false, message: 'Busy using another item.' };
     if (Date.now() - lastPearlAt < 3000) return { ok: false, message: 'Ender pearl is on cooldown.' };
