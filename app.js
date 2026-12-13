@@ -649,7 +649,7 @@ function setControl(control, enabled) {
         activeControls.delete(control);
         return;
     }
-    if (control === 'forward' && enabled && !emergencyStopped && obstacleClearer.handleMovementIntent(bot)) {
+    if (control === 'forward' && enabled && !emergencyStopped && !controlMode && obstacleClearer.handleMovementIntent(bot)) {
         for (const movementControl of MOVEMENT_CONTROLS) {
             try { bot.setControlState(movementControl, false); } catch {}
             activeControls.delete(movementControl);
