@@ -1492,8 +1492,6 @@ function processAdventureSafeReturn() {
 
     runAdventureNavigation([route.target], {
         plannedPath: route.path,
-        anchor: state.anchor,
-        radius: state.radius,
         onArrive: () => {
             markSafeReturnArrived(state);
             resetAdventureNavigation();
