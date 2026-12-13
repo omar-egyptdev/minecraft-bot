@@ -8,7 +8,6 @@ const TREE_LOGS = Object.freeze([
 ]);
 
 const FOOD_CROPS = Object.freeze({
-    wheat: 7,
     carrots: 7,
     potatoes: 7,
     beetroots: 3
