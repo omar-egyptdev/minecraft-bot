@@ -148,6 +148,14 @@ async function gatherAdventureResource(bot, target, options = {}) {
         }
         expectedDrop = CROP_DROPS[block.name];
         if (!expectedDrop) return { ok: false, verified: false, reason: 'Crop drop is not supported.' };
+        if (options.replant !== false) {
+            const seedName = REPLANT_ITEMS[block.name];
+            const below = { x: target.position.x, y: target.position.y - 1, z: target.position.z };
+            const farmland = getBlock(bot, below);
+            if (!seedName || !findInventoryItem(bot, seedName) || farmland?.name !== 'farmland') {
+                return { ok: false, verified: false, reason: 'Refusing to harvest a crop unless its replant item and farmland are verified.' };
+            }
+        }
     }
 
     let previousSlot = Number.isInteger(bot.quickBarSlot) ? bot.quickBarSlot : 0;
