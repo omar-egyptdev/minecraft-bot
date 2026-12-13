@@ -18,8 +18,11 @@ function countNamed(items, name) {
 
 function toolRank(name) {
     if (!name) return 0;
-    if (name.startsWith('iron_')) return 3;
-    if (name.startsWith('stone_')) return 2;
+    if (name.startsWith('netherite_')) return 6;
+    if (name.startsWith('diamond_')) return 5;
+    if (name.startsWith('iron_')) return 4;
+    if (name.startsWith('stone_')) return 3;
+    if (name.startsWith('golden_') || name.startsWith('gold_')) return 2;
     if (name.startsWith('wooden_')) return 1;
     return 0;
 }
