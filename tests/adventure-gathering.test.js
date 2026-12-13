@@ -20,7 +20,7 @@ function makeBot({ blockName = 'oak_log', cropAge = 7, addDrop = true, withSeed 
     blocks.set('2,0,0', { name: 'farmland', diggable: true, boundingBox: 'block' });
     blocks.set('3,2,0', { name: 'oak_leaves', diggable: true, boundingBox: 'empty' });
     const slots = Array(46).fill(null);
-    if (withSeed) slots[9] = { name: blockName === 'wheat' ? 'wheat_seeds' : 'carrot', count: 2 };
+    if (withSeed) slots[9] = { name: 'carrot', count: 2 };
     const bot = {
         entity: { position: new Vector(1.5, 1, 0.5) },
         inventory: { slots },
@@ -31,7 +31,7 @@ function makeBot({ blockName = 'oak_log', cropAge = 7, addDrop = true, withSeed 
             blocks.set('2,1,0', { name: 'air', boundingBox: 'empty' });
             if (addDrop) {
                 const drop = blockName === 'oak_log' ? 'oak_log' :
-                    blockName === 'wheat' ? 'wheat' : blockName === 'carrots' ? 'carrot' : 'potato';
+                    blockName === 'carrots' ? 'carrot' : 'potato';
                 slots[10] = slots[10]?.name === drop
                     ? { ...slots[10], count: slots[10].count + 1 }
                     : { name: drop, count: 1 };
@@ -78,11 +78,11 @@ test('refuses resources outside interaction range', async () => {
 });
 
 test('refuses immature crops', async () => {
-    const bot = makeBot({ blockName: 'wheat', cropAge: 2 });
+    const bot = makeBot({ blockName: 'carrots', cropAge: 2 });
     let digCalls = 0;
     bot.dig = async () => { digCalls++; };
     const result = await gatherAdventureResource(bot, {
-        kind: 'food', block: 'wheat', position: { x: 2, y: 1, z: 0 }
+        kind: 'food', block: 'carrots', position: { x: 2, y: 1, z: 0 }
     });
     assert.equal(result.ok, false);
     assert.equal(digCalls, 0);
