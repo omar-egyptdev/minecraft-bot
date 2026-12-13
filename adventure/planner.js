@@ -7,6 +7,7 @@ const ADVENTURE_GOALS = Object.freeze({
     EAT: 'eat',
     GET_FOOD: 'get_food',
     GET_WOOD: 'get_wood',
+    CRAFT: 'craft',
     FOLLOW_OWNER: 'follow_owner',
     OBSERVE: 'observe'
 });
@@ -91,6 +92,15 @@ function planAdventure(state = {}, options = {}) {
                 : 'Wood reserve is below target; no confirmed nearby tree candidate was found.',
             nearbyTargets: nearbyWoodCount,
             blockedUntilGatheringExecutor: state.gatheringEnabled !== true
+        };
+    }
+
+    if (state.craftingActionable === true) {
+        return {
+            goal: ADVENTURE_GOALS.CRAFT,
+            actionable: true,
+            priority: 20,
+            reason: state.craftingReason || 'A safe crafting progression step is available.'
         };
     }
 
