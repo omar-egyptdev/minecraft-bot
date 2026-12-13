@@ -13,7 +13,7 @@ Adventure Mode is a separate autonomous survival profile. It does not replace He
 ## Configuration
 
 - `ADVENTURE_AUTO_EAT=true` — automatically eat ordinary food from the hotbar when hunger reaches the configured threshold (default: true).
-- `ADVENTURE_FOOD_THRESHOLD=12` — hunger level at or below which Adventure Mode considers eating (range: 4–19).\n- `ADVENTURE_GATHERING_ENABLED=false` — enables single-block wood/food harvesting only after live navigation has been validated. Keep disabled until tested on MineBerry.
+- `ADVENTURE_FOOD_THRESHOLD=12` — hunger level at or below which Adventure Mode considers eating (range: 4–19).\n- `ADVENTURE_GATHERING_ENABLED=true` — single-block wood/food harvesting is enabled by default. Set it to `false` in `.env` to turn gathering off.
 
 These settings are separate from `HELP_AUTO_EAT` and `HELP_FOOD_THRESHOLD`.
 
@@ -46,7 +46,7 @@ Navigation ends beside the target; it does not mine or harvest it unless the sep
 
 ## Verified gathering (stage 3)
 
-The gathering executor is deliberately opt-in. `ADVENTURE_GATHERING_ENABLED=false` is the default; leave it disabled until the stage-2 movement has been tested on a live MineBerry server.
+Gathering is enabled by default with `ADVENTURE_GATHERING_ENABLED=true`. The intended environment is the owner's own Powerupstack-hosted server, not Mineberry. Set the variable to `false` in `.env` to disable gathering.
 
 When enabled, Adventure Mode:
 - Rechecks the exact target block, diggability, crop maturity, and interaction reach immediately before breaking it.
@@ -58,13 +58,13 @@ When enabled, Adventure Mode:
 - Attempts crop replanting and reports separately if replant verification fails.
 - Uses a cooldown after success or failure and stops movement while the dig/replant action runs.
 
-The executor does not mine stone/ores, open containers, transfer/drop items, or craft. Gathering stays disabled by default until live navigation validation is completed.
+The executor does not mine stone/ores, open containers, transfer/drop items, or craft. Test in a clear area of your own server first; the `.env` setting can disable gathering at any time.
 
 ## Safety boundaries
 
 - Adventure Mode never runs Fight Mode's autonomous combat or revenge behavior.
 - Adventure Mode has its own ordinary-food setting and threshold; rare healing items are not consumed by this planner.
-- Gathering is disabled by default. When explicitly enabled, the stage-3 executor only performs the bounded log/crop actions described above; mining, dropping items, opening containers, and crafting remain disabled.
+- Gathering is enabled by default and can be disabled with `ADVENTURE_GATHERING_ENABLED=false`. It only performs the bounded log/crop actions described above; mining, dropping items, opening containers, and crafting remain disabled.
 - Unsupported goals are reported, not executed.
 - The existing emergency stop remains authoritative.
 - Help Mode keeps its existing task queue, permissions, approval rules, memory, and commands.
@@ -79,4 +79,4 @@ The executor does not mine stone/ores, open containers, transfer/drop items, or 
 6. Exploration with bounded navigation, return-to-owner behavior, and persistent location notes.
 7. Long-horizon goals, storage logistics, base building, and owner-priority scheduling.
 
-A stage is complete only when its action executors, regression tests, documentation, and live MineBerry validation are complete. Unit tests alone do not prove live-server compatibility.
+A stage is complete only when its action executors, regression tests, documentation, and live validation on the owner's Powerupstack-hosted server are complete. Unit tests alone do not prove live-server compatibility.
