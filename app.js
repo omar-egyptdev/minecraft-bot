@@ -122,7 +122,7 @@ const AI_ENABLED = Boolean(CONFIG.aiAccountId && CONFIG.aiToken && typeof fetch 
 // ============================================
 
 const helpMode = createHelpMode();
-const adventureMode = createAdventureMode({ foodThreshold: CONFIG.adventureFoodThreshold });
+const adventureMode = createAdventureMode({ foodThreshold: CONFIG.adventureAutoEat ? CONFIG.adventureFoodThreshold : -1 });
 const helpMemory = new MemoryStore({ filePath: path.join(__dirname, 'memory', 'help-memory.jsonl'), maxRecords: 300 });
 let currentMode = 'fight'; // Preserve the existing behavior as the startup default.
 let lastAdventurePlanAt = 0;
