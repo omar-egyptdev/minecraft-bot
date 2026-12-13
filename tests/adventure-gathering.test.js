@@ -89,9 +89,9 @@ test('refuses immature crops', async () => {
 });
 
 test('harvests a mature crop, verifies the drop, and replants on verified farmland', async () => {
-    const bot = makeBot({ blockName: 'wheat', withSeed: true });
+    const bot = makeBot({ blockName: 'carrots', withSeed: true });
     const result = await gatherAdventureResource(bot, {
-        kind: 'food', block: 'wheat', position: { x: 2, y: 1, z: 0 }
+        kind: 'food', block: 'carrots', position: { x: 2, y: 1, z: 0 }
     }, { dropTimeoutMs: 100 });
     assert.equal(result.ok, true);
     assert.equal(result.verified, true);
