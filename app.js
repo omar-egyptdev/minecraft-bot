@@ -16,6 +16,7 @@ const { createHelpMode, createInventorySnapshot, recommendEquipment, assessSurvi
 const { createAdventureMode, ADVENTURE_GOALS } = require('./adventure/planner');
 const { scanAdventureResources } = require('./adventure/resources');
 const { planResourceApproach, validateAdventureWaypoint } = require('./adventure/navigation');
+const { gatherAdventureResource } = require('./adventure/gathering');
 
 // ============================================
 // CONFIGURATION (.env)
@@ -113,6 +114,8 @@ const CONFIG = {
     helpFoodThreshold: envNumber('HELP_FOOD_THRESHOLD', 12, 4, 19),
     adventureAutoEat: envBoolean('ADVENTURE_AUTO_EAT', true),
     adventureFoodThreshold: envNumber('ADVENTURE_FOOD_THRESHOLD', 12, 4, 19),
+    // Keep destructive gathering disabled until the owner validates live MineBerry navigation.
+    adventureGatheringEnabled: envBoolean('ADVENTURE_GATHERING_ENABLED', false),
     chaseRange: envNumber('CHASE_RANGE', 8, 4, 16),
     attackRange: envNumber('ATTACK_RANGE', 3.4, 2.5, 4.5)
 };
@@ -137,6 +140,8 @@ let adventureNavigationTargetKey = '';
 let adventureNavigationLastPlanAt = 0;
 let adventureNavigationLookKey = '';
 let adventureNavigationBlockedUntil = 0;
+let adventureGatheringBusy = false;
+let adventureGatheringRetryAt = 0;
 
 let spawned = false;
 let registered = false;
@@ -1081,10 +1086,12 @@ async function autonomousTick() {
         }
         if (latestAdventurePlan?.goal === ADVENTURE_GOALS.GET_FOOD && latestAdventureResources?.food?.length) {
             runAdventureNavigation(latestAdventureResources.food);
+            await runAdventureGathering(latestAdventureResources.food);
             return;
         }
         if (latestAdventurePlan?.goal === ADVENTURE_GOALS.GET_WOOD && latestAdventureResources?.wood?.length) {
             runAdventureNavigation(latestAdventureResources.wood);
+            await runAdventureGathering(latestAdventureResources.wood);
             return;
         }
         resetAdventureNavigation();
@@ -1178,6 +1185,51 @@ function resetAdventureNavigation() {
     adventureNavigationLastPlanAt = 0;
     adventureNavigationLookKey = '';
     adventureNavigationBlockedUntil = 0;
+}
+
+async function runAdventureGathering(targets) {
+    if (!CONFIG.adventureGatheringEnabled || adventureGatheringBusy ||
+        Date.now() < adventureGatheringRetryAt || currentMode !== 'adventure' ||
+        emergencyStopped || !spawned || !bot.entity?.position ||
+        !Array.isArray(targets) || !targets.length) return false;
+
+    const target = targets.find(candidate => candidate &&
+        `${candidate.kind}:${candidate.block}:${candidate.position?.x}:${candidate.position?.y}:${candidate.position?.z}` === adventureNavigationTargetKey);
+    if (!target || !Array.isArray(target.standPositions)) return false;
+
+    const position = bot.entity.position;
+    const isAtValidatedStand = target.standPositions.some(stand =>
+        Math.abs(position.x - (stand.x + 0.5)) <= 0.65 &&
+        Math.abs(position.z - (stand.z + 0.5)) <= 0.65 &&
+        Math.abs(position.y - stand.y) <= 0.55);
+    if (!isAtValidatedStand) return false;
+
+    adventureGatheringBusy = true;
+    try {
+        stopAutonomousMovement();
+        const result = await gatherAdventureResource(bot, target, {
+            maxReach: 4.5,
+            dropTimeoutMs: 3500,
+            replant: true
+        });
+        log(`[ADVENTURE] ${result.verified ? 'Gather verified' : 'Gather not verified'}: ${result.reason}`);
+        if (result.replant && !result.replant.verified) {
+            log(`[ADVENTURE] Crop replant warning: ${result.replant.reason}`);
+        }
+        adventureGatheringRetryAt = Date.now() + (result.verified ? 2500 : 8000);
+        latestAdventureResources = null;
+        lastAdventureResourceScanAt = 0;
+        resetAdventureNavigation();
+        return result.verified === true;
+    } catch (error) {
+        adventureGatheringRetryAt = Date.now() + 10000;
+        log(`[ADVENTURE] Gathering stopped after an error: ${error.message}`);
+        resetAdventureNavigation();
+        return false;
+    } finally {
+        adventureGatheringBusy = false;
+        stopAutonomousMovement();
+    }
 }
 
 function runAdventureNavigation(targets) {
