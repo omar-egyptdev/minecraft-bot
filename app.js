@@ -19,6 +19,7 @@ const { planResourceApproach, validateAdventureWaypoint } = require('./adventure
 const { gatherAdventureResource } = require('./adventure/gathering');
 const { planAdventureCrafting, executeAdventureCrafting } = require('./adventure/crafting');
 const { createExplorationState, startExploration, planExplorationTarget, markExplorationVisited, markExplorationFailed, resetExploration, explorationStatus } = require('./adventure/exploration');
+const { createWorldMemory, updateWorldMemory, recordResourceOutcome, worldMemoryStatus, resetWorldMemory } = require('./adventure/world-memory');
 
 // ============================================
 // CONFIGURATION (.env)
@@ -151,6 +152,7 @@ let lastAdventureCraftingPlanAt = 0;
 let adventureCraftingBusy = false;
 let adventureCraftingRetryAt = 0;
 const adventureExploration = createExplorationState();
+const adventureWorldMemory = createWorldMemory({ maxRecords: 64, staleAfterMs: 30 * 60 * 1000, depletedCooldownMs: 5 * 60 * 1000 });
 let latestAdventureExplorationTarget = null;
 let lastAdventureExplorationPlanAt = 0;
 let lastAdventureExplorationReason = '';
@@ -1061,7 +1063,8 @@ async function autonomousTick() {
 
     if (currentMode === 'adventure') {
         if (Date.now() - lastAdventureResourceScanAt >= 5000) {
-            latestAdventureResources = scanAdventureResources(bot, { maxDistance: 12, maxTargets: 6 });
+            const resourceScan = scanAdventureResources(bot, { maxDistance: 12, maxTargets: 6 });
+            latestAdventureResources = updateWorldMemory(adventureWorldMemory, resourceScan);
             lastAdventureResourceScanAt = Date.now();
         }
         if (Date.now() - lastAdventureCraftingPlanAt >= 5000) {
@@ -1305,6 +1308,7 @@ async function runAdventureGathering(targets) {
             dropTimeoutMs: 3500,
             replant: true
         });
+        recordResourceOutcome(adventureWorldMemory, target, result);
         log(`[ADVENTURE] ${result.verified ? 'Gather verified' : 'Gather not verified'}: ${result.reason}`);
         if (result.replant && !result.replant.verified) {
             log(`[ADVENTURE] Crop replant warning: ${result.replant.reason}`);
@@ -1591,7 +1595,9 @@ function formatAdventureStatus() {
         : '';
     const exploration = explorationStatus(adventureExploration);
     const explorationSummary = `Exploration: ${CONFIG.adventureExplorationEnabled ? 'enabled' : 'disabled'}, radius ${exploration.radius}, ${exploration.visited} waypoint(s) visited${latestAdventureExplorationTarget ? ', moving to a safe waypoint' : ''}.`;
-    return `Adventure ${currentMode === 'adventure' ? 'active' : 'inactive'}; goal ${plan.goal}: ${plan.reason} ${resourceSummary} ${nearest} ${craftingSummary} ${explorationSummary}`.trim();
+    const memory = worldMemoryStatus(adventureWorldMemory);
+    const memorySummary = `World memory: ${memory.records} location(s) tracked (${memory.available} available, ${memory.depleted} recently depleted); session-only, expires after 30 minutes unseen.`;
+    return `Adventure ${currentMode === 'adventure' ? 'active' : 'inactive'}; goal ${plan.goal}: ${plan.reason} ${resourceSummary} ${nearest} ${craftingSummary} ${explorationSummary} ${memorySummary}`.trim();
 }
 
 function switchBotMode(nextMode, source = 'Owner') {
@@ -1620,6 +1626,7 @@ function switchBotMode(nextMode, source = 'Owner') {
     lastAdventureExplorationPlanAt = 0;
     lastAdventureExplorationReason = '';
     resetExploration(adventureExploration);
+    resetWorldMemory(adventureWorldMemory);
     if (currentMode === 'adventure' && bot.entity?.position) {
         startExploration(adventureExploration, bot.entity.position, CONFIG.adventureExploreRadius);
     }
