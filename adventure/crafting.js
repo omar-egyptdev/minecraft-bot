@@ -10,7 +10,7 @@ const TOOL_TIERS = Object.freeze([
     { material: 'wooden', rank: 1 }
 ]);
 const TOOL_ROLES = Object.freeze(['pickaxe', 'axe', 'shovel']);
-const LOG_NAMES = Object.freeze(['oak_log', 'spruce_log', 'birch_log', 'jungle_log', 'acacia_log', 'dark_oak_log']);
+const LOG_NAMES = Object.freeze(['oak_log', 'spruce_log', 'birch_log', 'jungle_log', 'acacia_log', 'dark_oak_log', 'mangrove_log', 'cherry_log']);
 
 function countNamed(items, name) {
     return (items || []).filter(item => item.name === name).reduce((sum, item) => sum + (Number(item.count) || 0), 0);
