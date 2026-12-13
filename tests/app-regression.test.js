@@ -182,3 +182,8 @@ test('Adventure Mode integrates guarded autonomous crafting without changing Hel
     assert.match(app, /latestAdventurePlan\?\.goal === ADVENTURE_GOALS\.CRAFT/);
     assert.match(app, /adventureCraftingRetryAt/);
 });
+
+test('Adventure status reports the current crafting step or blocker', () => {
+    assert.match(app, /const craftingSummary = latestAdventureCraftingPlan\?\.reason/);
+    assert.match(app, /Crafting: \$\{latestAdventureCraftingPlan\.reason\}/);
+});
