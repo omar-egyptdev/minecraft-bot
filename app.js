@@ -22,6 +22,7 @@ const { createExplorationState, startExploration, planExplorationTarget, markExp
 const { createWorldMemory, updateWorldMemory, recordResourceOutcome, worldMemoryStatus, resetWorldMemory } = require('./adventure/world-memory');
 const { createSafeReturnState, startSafeReturnSession, resetSafeReturn, getSafeReturnTrigger, requestSafeReturn, planSafeReturn, markSafeReturnBlocked, markSafeReturnArrived, safeReturnStatus } = require('./adventure/safe-return');
 const { createObstacleClearer, MOVEMENT_CONTROLS } = require('./obstacle-clearing');
+const { enableTransferHandshake } = require('./transfer-handshake');
 
 // ============================================
 // CONFIGURATION (.env)
@@ -495,6 +496,7 @@ function trackPackets() {
 
 function createBotInstance() {
     joinedThisAttempt = false;
+    const isTransfer = Boolean(transferTarget);
     const target = transferTarget || { host: CONFIG.host, port: CONFIG.port };
     transferTarget = null; // use a transfer address once; reconnects start from the original address again
     try {
@@ -503,8 +505,19 @@ function createBotInstance() {
             port: target.port,
             username,
             auth: 'offline',
-            version: CONFIG.version
+            version: CONFIG.version,
+            // Defer transfer connections so the required handshake intent can be set before TCP opens.
+            autoConnect: isTransfer ? false : true
         });
+
+        if (isTransfer) {
+            if (!bot._client || typeof bot.connect !== 'function') {
+                throw new Error('This Mineflayer build does not expose deferred connection for transfer handshakes');
+            }
+            enableTransferHandshake(bot._client);
+            log('[BOT] Opening transferred connection with Minecraft transfer handshake (intent 3).');
+            bot.connect();
+        }
     } catch (error) {
         if (isUnsupportedVersionError(error)) explainUnsupportedVersion();
         else log(`[BOT] Could not create the bot: ${error.message}`);
