@@ -9,7 +9,9 @@ const NEVER_BREAK = new Set([
     'damaged_anvil', 'enchanting_table', 'beacon', 'hopper', 'dispenser', 'dropper',
     'brewing_stand', 'jukebox', 'note_block'
 ]);
-const NEVER_BREAK_PATTERN = /(?:_ore$|ancient_debris|diamond|emerald|netherite|shulker_box|(?:^|_)(?:sign|wall_sign|banner|bed|door|trapdoor|fence_gate)$)/;
+// Avoid ores, valuables, and recognizable player-build components. Minecraft does
+// not expose a reliable natural-vs-player-placed flag for ordinary blocks.
+const NEVER_BREAK_PATTERN = /(?:_ore$|ancient_debris|diamond|emerald|netherite|shulker_box|(?:_planks|_bricks|_glass|_wool|_concrete|_terracotta|_stairs|_slab|_fence|_wall|_button|_pressure_plate|_torch|_lantern|_carpet)$|(?:^|_)(?:sign|wall_sign|banner|bed|door|trapdoor|fence_gate)$)/;
 const MOVEMENT_CONTROLS = new Set(['forward', 'back', 'left', 'right', 'jump', 'sprint']);
 
 function getFrontObstruction(bot) {
