@@ -17,6 +17,16 @@ Adventure Mode is a separate autonomous survival profile. It does not replace He
 
 These settings are separate from `HELP_AUTO_EAT` and `HELP_FOOD_THRESHOLD`.
 
+## Resource discovery (stage 1)
+
+Adventure Mode scans a 12-block radius every five seconds while active. It reports:
+
+- Tree candidates: supported log blocks that have nearby matching leaves and at least one safe adjacent standing position. Isolated logs are ignored to reduce the chance of targeting player-built structures.
+- Food candidates: mature wheat, carrots, potatoes, and beetroot crops with a safe adjacent standing position. Immature crops are ignored.
+- `/adventure status` reports the nearest candidate and counts from the latest scan.
+
+This stage is discovery only. It does not move toward, dig, harvest, or replant any block. Those actions are deliberately left for the navigation and gathering stages.
+
 ## First foundation stage
 
 The first stage establishes a deterministic goal planner and a strict boundary between planning and execution:
@@ -26,7 +36,7 @@ The first stage establishes a deterministic goal planner and a strict boundary b
 3. Owner-follow is considered after urgent survival needs.
 4. When no urgent goal is available, the bot observes and waits.
 
-The planner may identify that food gathering is needed, but it will not pretend that gathering has happened. Until the mining, harvesting, navigation, and inventory-verification executors are implemented and tested, the planner marks that goal as blocked.
+The planner may identify that food or wood gathering is needed and report visible candidates, but it will not pretend that gathering has happened. Until navigation, harvesting, and inventory-verification executors are implemented and tested, the planner marks those goals as blocked.
 
 ## Safety boundaries
 
@@ -40,7 +50,7 @@ The planner may identify that food gathering is needed, but it will not pretend 
 ## Planned progression
 
 1. Survival and companion planner foundation.
-2. Safe wood/food gathering with bounded harvesting and drop verification.
+2. Safe wood/food gathering with bounded harvesting, crop replanting, and drop verification.
 3. Mining with tool checks, safe approach positions, hazard rejection, and collection verification.
 4. Autonomous crafting/equipment progression using verified recipes and resource budgets.
 5. Exploration with bounded navigation, return-to-owner behavior, and persistent location notes.
