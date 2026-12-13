@@ -10,6 +10,13 @@ Adventure Mode is a separate autonomous survival profile. It does not replace He
 - `/adventure status` — show the current deterministic survival/companion goal.
 - `/follow` and `/stay` — enable or disable owner-follow behavior.
 
+## Configuration
+
+- `ADVENTURE_AUTO_EAT=true` — automatically eat ordinary food from the hotbar when hunger reaches the configured threshold (default: true).
+- `ADVENTURE_FOOD_THRESHOLD=12` — hunger level at or below which Adventure Mode considers eating (range: 4–19).
+
+These settings are separate from `HELP_AUTO_EAT` and `HELP_FOOD_THRESHOLD`.
+
 ## First foundation stage
 
 The first stage establishes a deterministic goal planner and a strict boundary between planning and execution:
@@ -24,7 +31,7 @@ The planner may identify that food gathering is needed, but it will not pretend 
 ## Safety boundaries
 
 - Adventure Mode never runs Fight Mode's autonomous combat or revenge behavior.
-- Existing ordinary-food automation is reused; rare healing items are not consumed by this planner.
+- Adventure Mode has its own ordinary-food setting and threshold; rare healing items are not consumed by this planner.
 - The planner does not mine, dig, place blocks, drop items, open containers, or craft during this foundation stage.
 - Unsupported goals are reported, not executed.
 - The existing emergency stop remains authoritative.
