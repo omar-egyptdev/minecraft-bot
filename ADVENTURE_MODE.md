@@ -58,7 +58,7 @@ When enabled, Adventure Mode:
 - Attempts crop replanting and reports separately if replant verification fails.
 - Uses a cooldown after success or failure and stops movement while the dig/replant action runs.
 
-The executor does not mine stone/ores, open containers, transfer/drop items, or craft. Test in a clear area of your own server first; the `.env` setting can disable gathering at any time.
+The executor does not mine stone/ores, open containers, or transfer/drop items. Test in a clear area of your own server first; the `.env` setting can disable gathering at any time.
 
 ## Autonomous crafting and equipment progression (stage 4)
 
