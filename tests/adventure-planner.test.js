@@ -96,3 +96,22 @@ test('mode wrapper tracks goal changes and supports pause/resume', () => {
     mode.resume();
     assert.equal(mode.plan({ spawned: true, health: 20, food: 20, foodCount: 8 }).goal, ADVENTURE_GOALS.OBSERVE);
 });
+
+test('planner selects autonomous crafting after survival and resource reserves are satisfied', () => {
+    const plan = planAdventure({
+        spawned: true, health: 20, food: 20, foodCount: 8, woodCount: 8,
+        craftingActionable: true, craftingReason: 'A wooden pickaxe can be crafted.'
+    });
+    assert.equal(plan.goal, ADVENTURE_GOALS.CRAFT);
+    assert.equal(plan.actionable, true);
+    assert.match(plan.reason, /wooden pickaxe/);
+});
+
+test('survival gathering takes priority over crafting', () => {
+    const plan = planAdventure({
+        spawned: true, health: 20, food: 20, foodCount: 8,
+        woodCount: 1, nearbyWoodCount: 1, gatheringEnabled: true,
+        craftingActionable: true
+    });
+    assert.equal(plan.goal, ADVENTURE_GOALS.GET_WOOD);
+});
