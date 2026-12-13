@@ -8,6 +8,7 @@ const {
     resetSafeReturn,
     getSafeReturnTrigger,
     requestSafeReturn,
+    planSafeReturn,
     markSafeReturnBlocked,
     markSafeReturnArrived,
     safeReturnStatus,
@@ -75,4 +76,39 @@ test('reset clears the session anchor and all return state', () => {
     resetSafeReturn(state);
     assert.equal(safeReturnStatus(state).active, false);
     assert.equal(safeReturnStatus(state).requested, false);
+});
+
+test('plans a return route only through the bounded safe-path planner', () => {
+    class Vec3 {
+        constructor(x, y, z) { this.x = x; this.y = y; this.z = z; }
+    }
+    const bot = {
+        entity: { position: new Vec3(4.5, 64, 0.5) },
+        blockAt(position) {
+            if (position.y === 63) return { name: 'stone', boundingBox: 'block' };
+            if (position.y === 64 || position.y === 65) return { name: 'air', boundingBox: 'empty' };
+            return null;
+        }
+    };
+    const state = createSafeReturnState();
+    startSafeReturnSession(state, { x: 0, y: 64, z: 0 }, 16);
+    requestSafeReturn(state, 'inventory is full');
+    const route = planSafeReturn(bot, state);
+    assert.equal(route.ok, true);
+    assert.ok(route.path.length > 0);
+    assert.ok(route.path.every(point => Math.hypot(point.x - state.anchor.x, point.z - state.anchor.z) <= state.radius + 0.5));
+    assert.deepEqual(route.target.position, state.anchor);
+});
+
+test('does not invent a route when current footing or world inspection is unsafe', () => {
+    class Vec3 {
+        constructor(x, y, z) { this.x = x; this.y = y; this.z = z; }
+    }
+    const bot = { entity: { position: new Vec3(4.5, 64, 0.5) }, blockAt() { return null; } };
+    const state = createSafeReturnState();
+    startSafeReturnSession(state, { x: 0, y: 64, z: 0 }, 16);
+    requestSafeReturn(state, 'area exhausted');
+    const route = planSafeReturn(bot, state);
+    assert.equal(route.ok, false);
+    assert.match(route.reason, /footing|safe/i);
 });
