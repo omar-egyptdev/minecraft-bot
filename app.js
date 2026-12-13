@@ -1067,6 +1067,7 @@ async function autonomousTick() {
                 woodCount: inventory.items.filter(item => /(?:_log|_wood)$/.test(item.name)).reduce((total, item) => total + item.count, 0),
                 nearbyFoodCount: latestAdventureResources?.counts?.food || 0,
                 nearbyWoodCount: latestAdventureResources?.counts?.wood || 0,
+                gatheringEnabled: CONFIG.adventureGatheringEnabled,
                 hasHotbarFood: inventory.items.some(item => item.slot >= 36 && item.slot <= 44 && item.isCommonFood),
                 followOwner,
                 ownerDistance
