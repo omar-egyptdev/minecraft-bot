@@ -98,12 +98,6 @@ function planSafeReturn(bot, state, options = {}) {
         return { ok: false, reason: route?.reason || 'No safe return route was found.' };
     }
 
-    const outsideBoundary = route.path.some(point =>
-        Math.hypot(point.x - state.anchor.x, point.z - state.anchor.z) > state.radius + 0.5);
-    if (outsideBoundary) {
-        return { ok: false, reason: 'The return route would leave the configured exploration boundary.' };
-    }
-
     state.returning = true;
     state.lastError = '';
     return {
