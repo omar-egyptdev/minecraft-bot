@@ -43,6 +43,15 @@ test('Adventure Mode is isolated from Fight Mode and keeps Help Mode separate', 
     assert.match(app, /async function runAiRequest\(reason, ownerMessage = null\) \{\s*if \(currentMode === 'adventure'/);
 });
 
+test('Adventure Mode performs bounded read-only resource discovery and reports candidates', () => {
+    assert.match(app, /require\('\.\/adventure\/resources'\)/);
+    assert.match(app, /Date\.now\(\) - lastAdventureResourceScanAt >= 5000/);
+    assert.match(app, /scanAdventureResources\(bot, \{ maxDistance: 12, maxTargets: 6 \}\)/);
+    assert.match(app, /function formatAdventureStatus\(\)/);
+    assert.match(app, /latestAdventureResources\?\.counts\?\.food/);
+    assert.match(app, /latestAdventureResources\?\.counts\?\.wood/);
+});
+
 test('Help Mode emergency stop and resume have dedicated command aliases', () => {
     assert.match(app, /normalized === 'help stop'.*activateEmergencyStop/);
     assert.match(app, /normalized === 'help resume'.*deactivateEmergencyStop/);
