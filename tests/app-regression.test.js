@@ -60,7 +60,7 @@ test('Adventure Mode performs bounded exploration only while its survival planne
     assert.match(app, /require\('\.\/adventure\/exploration'\)/);
     assert.match(app, /ADVENTURE_EXPLORATION_ENABLED/);
     assert.match(app, /ADVENTURE_EXPLORE_RADIUS/);
-    assert.match(app, /latestAdventurePlan\?\.goal === ADVENTURE_GOALS\.OBSERVE && CONFIG\.adventureExplorationEnabled/);
+    assert.match(app, /latestAdventurePlan\?\.goal === ADVENTURE_GOALS\.OBSERVE \|\| needsExplorationForResources/);
     assert.match(app, /planExplorationTarget\(bot, adventureExploration, \{ maxDistance: 20, maxNodes: 600 \}\)/);
     assert.match(app, /anchor: adventureExploration\.anchor/);
     assert.match(app, /onArrive: \(\) =>/);
