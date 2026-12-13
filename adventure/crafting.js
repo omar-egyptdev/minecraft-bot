@@ -5,8 +5,8 @@ const { createInventorySnapshot } = require('../help/inventory');
 const { equipBestItem } = require('../help/equipment');
 
 const TOOL_TIERS = Object.freeze([
-    { material: 'iron', rank: 3 },
-    { material: 'stone', rank: 2 },
+    { material: 'iron', rank: 4 },
+    { material: 'stone', rank: 3 },
     { material: 'wooden', rank: 1 }
 ]);
 const TOOL_ROLES = Object.freeze(['pickaxe', 'axe', 'shovel']);
