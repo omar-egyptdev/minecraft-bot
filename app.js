@@ -21,6 +21,7 @@ const { planAdventureCrafting, executeAdventureCrafting } = require('./adventure
 const { createExplorationState, startExploration, planExplorationTarget, markExplorationVisited, markExplorationFailed, resetExploration, explorationStatus } = require('./adventure/exploration');
 const { createWorldMemory, updateWorldMemory, recordResourceOutcome, worldMemoryStatus, resetWorldMemory } = require('./adventure/world-memory');
 const { createSafeReturnState, startSafeReturnSession, resetSafeReturn, getSafeReturnTrigger, requestSafeReturn, planSafeReturn, markSafeReturnBlocked, markSafeReturnArrived, safeReturnStatus } = require('./adventure/safe-return');
+const { createObstacleClearer, MOVEMENT_CONTROLS } = require('./obstacle-clearing');
 
 // ============================================
 // CONFIGURATION (.env)
@@ -204,6 +205,14 @@ const activeControls = new Set();
 const hookKeysDown = new Set();
 const conversationHistory = [];
 let latestTelemetry = null;
+
+const obstacleClearer = createObstacleClearer({
+    createInventorySnapshot,
+    recommendEquipment,
+    recommendToolForBlock,
+    canClear: () => spawned && !emergencyStopped,
+    onResult: result => log('[MOVEMENT] ' + result.reason)
+});
 
 const SLEEP = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -634,6 +643,18 @@ function findNearestEnemy(maxDistance = CONFIG.chaseRange + 8) {
 
 function setControl(control, enabled) {
     if (!spawned || !bot.entity) return;
+
+    if (enabled && obstacleClearer.isBusy() && MOVEMENT_CONTROLS.has(control)) {
+        try { bot.setControlState(control, false); } catch {}
+        activeControls.delete(control);
+        return;
+    }
+    if (control === 'forward' && enabled && !emergencyStopped && obstacleClearer.handleMovementIntent(bot)) {
+        try { bot.setControlState('forward', false); } catch {}
+        activeControls.delete('forward');
+        return;
+    }
+
     try {
         bot.setControlState(control, Boolean(enabled));
         if (enabled) activeControls.add(control);
@@ -3892,6 +3913,7 @@ function startRuntimeLoops() {
 function registerSpawnEvents() {
     bot.once('spawn', () => {
         spawned = true;
+        obstacleClearer.reset();
         joinedThisAttempt = true;
         transferCount = 0;
         reconnectAttempts = 0;
@@ -3994,6 +4016,7 @@ function registerServerEvents() {
 
     bot.on('end', () => {
         spawned = false;
+        obstacleClearer.reset();
         resetSafeReturn(adventureSafeReturn);
         partyJoined = false;
         followOwner = false;
