@@ -72,6 +72,7 @@ The executor does not mine stone/ores, open containers, transfer/drop items, or 
 ## Planned progression
 
 1. Survival and companion planner foundation.
+2. Safe resource discovery and navigation.
 3. Safe wood/food gathering with bounded harvesting, crop replanting, and drop verification.
 4. Mining with tool checks, safe approach positions, hazard rejection, and collection verification.
 5. Autonomous crafting/equipment progression using verified recipes and resource budgets.
