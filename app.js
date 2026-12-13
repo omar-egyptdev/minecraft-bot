@@ -20,6 +20,7 @@ const { gatherAdventureResource } = require('./adventure/gathering');
 const { planAdventureCrafting, executeAdventureCrafting } = require('./adventure/crafting');
 const { createExplorationState, startExploration, planExplorationTarget, markExplorationVisited, markExplorationFailed, resetExploration, explorationStatus } = require('./adventure/exploration');
 const { createWorldMemory, updateWorldMemory, recordResourceOutcome, worldMemoryStatus, resetWorldMemory } = require('./adventure/world-memory');
+const { createSafeReturnState, startSafeReturnSession, resetSafeReturn, getSafeReturnTrigger, requestSafeReturn, planSafeReturn, markSafeReturnBlocked, markSafeReturnArrived, safeReturnStatus } = require('./adventure/safe-return');
 
 // ============================================
 // CONFIGURATION (.env)
@@ -153,6 +154,7 @@ let adventureCraftingBusy = false;
 let adventureCraftingRetryAt = 0;
 const adventureExploration = createExplorationState();
 const adventureWorldMemory = createWorldMemory({ maxRecords: 64, staleAfterMs: 30 * 60 * 1000, depletedCooldownMs: 5 * 60 * 1000 });
+const adventureSafeReturn = createSafeReturnState();
 let latestAdventureExplorationTarget = null;
 let lastAdventureExplorationPlanAt = 0;
 let lastAdventureExplorationReason = '';
@@ -1052,6 +1054,17 @@ function idleBehaviour() {
     }
 }
 
+function adventureEmptyInventorySlots() {
+    const inventory = bot?.inventory;
+    if (typeof inventory?.emptySlotCount === 'function') {
+        try { return inventory.emptySlotCount(); } catch {}
+    }
+    if (Array.isArray(inventory?.slots)) {
+        return inventory.slots.slice(9, 45).filter(slot => !slot).length;
+    }
+    return null;
+}
+
 async function autonomousTick() {
     if (!spawned || !bot.entity || emergencyStopped || controlMode) {
         if (spawned && bot.entity && !controlMode) stopAutonomousMovement();
@@ -1062,6 +1075,13 @@ async function autonomousTick() {
     if (consumingItem) return;
 
     if (currentMode === 'adventure') {
+        const returnTrigger = getSafeReturnTrigger(adventureSafeReturn, {
+            health: bot.health,
+            emptySlots: adventureEmptyInventorySlots()
+        });
+        if (returnTrigger && requestSafeReturn(adventureSafeReturn, returnTrigger)) {
+            log(`[ADVENTURE] Safe return requested: ${returnTrigger}.`);
+        }
         if (Date.now() - lastAdventureResourceScanAt >= 5000) {
             const resourceScan = scanAdventureResources(bot, { maxDistance: 12, maxTargets: 6 });
             latestAdventureResources = updateWorldMemory(adventureWorldMemory, resourceScan);
@@ -1101,6 +1121,7 @@ async function autonomousTick() {
             stopAutonomousMovement();
             return;
         }
+        if (processAdventureSafeReturn()) return;
         if (latestAdventurePlan?.goal === ADVENTURE_GOALS.FOLLOW_OWNER && followOwner) {
             resetAdventureNavigation();
             runFollowOwner();
@@ -1139,7 +1160,11 @@ async function autonomousTick() {
                     lastAdventureExplorationReason = explorationPlan.reason;
                     log(`[ADVENTURE] Exploration paused: ${explorationPlan.reason}`);
                 }
+                if (explorationPlan.exhausted && requestSafeReturn(adventureSafeReturn, 'the bounded exploration area is exhausted')) {
+                    log('[ADVENTURE] All safe exploration waypoints are exhausted; returning to the starting point.');
+                }
             }
+            if (processAdventureSafeReturn()) return;
             if (latestAdventureExplorationTarget) {
                 runAdventureNavigation([latestAdventureExplorationTarget], {
                     plannedPath: latestAdventureExplorationTarget.path,
@@ -1440,6 +1465,51 @@ function runAdventureNavigation(targets, options = {}) {
     return true;
 }
 
+function processAdventureSafeReturn() {
+    const state = adventureSafeReturn;
+    if (!state.returnRequested) return false;
+    if (state.returned) {
+        stopAutonomousMovement();
+        return true;
+    }
+    if (state.failed) {
+        stopAutonomousMovement();
+        return true;
+    }
+    if (Date.now() < state.retryAt) {
+        stopAutonomousMovement();
+        return true;
+    }
+
+    const route = planSafeReturn(bot, state, { maxDistance: 20, maxNodes: 600 });
+    if (!route.ok) {
+        markSafeReturnBlocked(state, route.reason);
+        resetAdventureNavigation();
+        stopAutonomousMovement();
+        log(`[ADVENTURE] Safe return route unavailable (attempt ${state.attempts}/3): ${route.reason}${state.failed ? ' Stopping safely; owner assistance is needed.' : ' Will retry after a short pause.'}`);
+        return true;
+    }
+
+    runAdventureNavigation([route.target], {
+        plannedPath: route.path,
+        anchor: state.anchor,
+        radius: state.radius,
+        onArrive: () => {
+            markSafeReturnArrived(state);
+            resetAdventureNavigation();
+            stopAutonomousMovement();
+            log(`[ADVENTURE] Safely returned to the starting point. Reason: ${state.returnReason}.`);
+        },
+        onBlocked: reason => {
+            markSafeReturnBlocked(state, reason);
+            resetAdventureNavigation();
+            stopAutonomousMovement();
+            log(`[ADVENTURE] Return route became unsafe (attempt ${state.attempts}/3): ${reason}${state.failed ? ' Stopping safely; owner assistance is needed.' : ' Will re-check a route after a short pause.'}`);
+        }
+    });
+    return true;
+}
+
 function runFollowOwner() {
     const owner = getOwnerPlayer();
     if (!owner || !owner.entity || !owner.entity.position || !bot.entity) {
@@ -1597,7 +1667,17 @@ function formatAdventureStatus() {
     const explorationSummary = `Exploration: ${CONFIG.adventureExplorationEnabled ? 'enabled' : 'disabled'}, radius ${exploration.radius}, ${exploration.visited} waypoint(s) visited${latestAdventureExplorationTarget ? ', moving to a safe waypoint' : ''}.`;
     const memory = worldMemoryStatus(adventureWorldMemory);
     const memorySummary = `World memory: ${memory.records} location(s) tracked (${memory.available} available, ${memory.depleted} recently depleted); session-only, expires after 30 minutes unseen.`;
-    return `Adventure ${currentMode === 'adventure' ? 'active' : 'inactive'}; goal ${plan.goal}: ${plan.reason} ${resourceSummary} ${nearest} ${craftingSummary} ${explorationSummary} ${memorySummary}`.trim();
+    const recovery = safeReturnStatus(adventureSafeReturn);
+    const returnSummary = !recovery.active
+        ? 'Safe return: no active starting point.'
+        : recovery.returned
+            ? 'Safe return: safely back at the starting point.'
+            : recovery.failed
+                ? `Safe return: stopped after ${recovery.attempts} unsafe route attempt(s); owner assistance needed.`
+                : recovery.requested
+                    ? `Safe return: ${recovery.returning ? 'returning' : 'waiting to retry'} — ${recovery.reason}.`
+                    : 'Safe return: ready; starting point recorded.';
+    return `Adventure ${currentMode === 'adventure' ? 'active' : 'inactive'}; goal ${plan.goal}: ${plan.reason} ${resourceSummary} ${nearest} ${craftingSummary} ${explorationSummary} ${memorySummary} ${returnSummary}`.trim();
 }
 
 function switchBotMode(nextMode, source = 'Owner') {
@@ -1627,8 +1707,10 @@ function switchBotMode(nextMode, source = 'Owner') {
     lastAdventureExplorationReason = '';
     resetExploration(adventureExploration);
     resetWorldMemory(adventureWorldMemory);
+    resetSafeReturn(adventureSafeReturn);
     if (currentMode === 'adventure' && bot.entity?.position) {
         startExploration(adventureExploration, bot.entity.position, CONFIG.adventureExploreRadius);
+        startSafeReturnSession(adventureSafeReturn, bot.entity.position, CONFIG.adventureExploreRadius);
     }
     if (currentMode === 'help') {
         log(`[MODE] Help Mode enabled by ${source}. Existing owner-directed tasks, permissions, approvals, and safety rules remain active; combat is disabled.`);
@@ -3816,6 +3898,12 @@ function registerSpawnEvents() {
         transferCount = 0;
         reconnectAttempts = 0;
         followOwner = CONFIG.autoFollowOwner;
+        if (currentMode === 'adventure' && bot.entity?.position) {
+            resetSafeReturn(adventureSafeReturn);
+            resetExploration(adventureExploration);
+            startExploration(adventureExploration, bot.entity.position, CONFIG.adventureExploreRadius);
+            startSafeReturnSession(adventureSafeReturn, bot.entity.position, CONFIG.adventureExploreRadius);
+        }
         log('[BOT] Successfully joined the server!');
 
         startRuntimeLoops();
@@ -3908,6 +3996,7 @@ function registerServerEvents() {
 
     bot.on('end', () => {
         spawned = false;
+        resetSafeReturn(adventureSafeReturn);
         partyJoined = false;
         followOwner = false;
         revengeTarget = null;
