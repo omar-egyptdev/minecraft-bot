@@ -69,6 +69,8 @@ test('clears one obstruction with the recommended tool and restores the held ite
 
 test('does not break protected or unsupported blocks', () => {
     assert.equal(createObstacleClearer(dependencies).handleMovementIntent(makeBot({ blockName: 'diamond_ore' })), false);
+    assert.equal(createObstacleClearer(dependencies).handleMovementIntent(makeBot({ blockName: 'oak_planks' })), false);
+    assert.equal(createObstacleClearer(dependencies).handleMovementIntent(makeBot({ blockName: 'stone_bricks' })), false);
     assert.equal(createObstacleClearer(dependencies).handleMovementIntent(makeBot({ blockName: 'mystery_block' })), false);
 });
 
@@ -86,7 +88,7 @@ test('rechecks the block and does not claim success if it remains', async () => 
     assert.equal(results[0].ok, false);
 });
 
-test('pauses and cancels before digging when autonomous actions are disabled', async () => {
+test('cancels before digging when autonomous actions are disabled', async () => {
     const bot = makeBot();
     let enabled = true;
     let digCalls = 0;
