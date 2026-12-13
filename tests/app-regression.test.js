@@ -48,12 +48,24 @@ test('Adventure Mode performs bounded read-only resource discovery and reports c
     assert.match(app, /Date\.now\(\) - lastAdventureResourceScanAt >= 5000/);
     assert.match(app, /scanAdventureResources\(bot, \{ maxDistance: 12, maxTargets: 6 \}\)/);
     assert.match(app, /function formatAdventureStatus\(\)/);
-    assert.match(app, /function runAdventureNavigation\(targets\)/);
+    assert.match(app, /function runAdventureNavigation\(targets, options = \{\}\)/);
     assert.match(app, /planResourceApproach\(bot, targets, \{ maxDistance: 20, maxNodes: 600 \}\)/);
     assert.match(app, /validateAdventureWaypoint\(bot, waypoint\)/);
     assert.match(app, /adventureNavigationBlockedUntil/);
     assert.match(app, /latestAdventureResources\?\.counts\?\.food/);
     assert.match(app, /latestAdventureResources\?\.counts\?\.wood/);
+});
+
+test('Adventure Mode performs bounded exploration only while its survival planner is observing', () => {
+    assert.match(app, /require\('\.\/adventure\/exploration'\)/);
+    assert.match(app, /ADVENTURE_EXPLORATION_ENABLED/);
+    assert.match(app, /ADVENTURE_EXPLORE_RADIUS/);
+    assert.match(app, /latestAdventurePlan\?\.goal === ADVENTURE_GOALS\.OBSERVE \|\| needsExplorationForResources/);
+    assert.match(app, /planExplorationTarget\(bot, adventureExploration, \{ maxDistance: 20, maxNodes: 600 \}\)/);
+    assert.match(app, /anchor: adventureExploration\.anchor/);
+    assert.match(app, /onArrive: \(\) =>/);
+    assert.match(app, /onBlocked: reason =>/);
+    assert.match(app, /explorationStatus\(adventureExploration\)/);
 });
 
 test('Help Mode emergency stop and resume have dedicated command aliases', () => {

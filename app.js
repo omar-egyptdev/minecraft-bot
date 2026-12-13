@@ -18,6 +18,7 @@ const { scanAdventureResources } = require('./adventure/resources');
 const { planResourceApproach, validateAdventureWaypoint } = require('./adventure/navigation');
 const { gatherAdventureResource } = require('./adventure/gathering');
 const { planAdventureCrafting, executeAdventureCrafting } = require('./adventure/crafting');
+const { createExplorationState, startExploration, planExplorationTarget, markExplorationVisited, markExplorationFailed, resetExploration, explorationStatus } = require('./adventure/exploration');
 
 // ============================================
 // CONFIGURATION (.env)
@@ -117,6 +118,8 @@ const CONFIG = {
     adventureFoodThreshold: envNumber('ADVENTURE_FOOD_THRESHOLD', 12, 4, 19),
     // Keep destructive gathering disabled until the owner validates live MineBerry navigation.
     adventureGatheringEnabled: envBoolean('ADVENTURE_GATHERING_ENABLED', true),
+    adventureExplorationEnabled: envBoolean('ADVENTURE_EXPLORATION_ENABLED', true),
+    adventureExploreRadius: envNumber('ADVENTURE_EXPLORE_RADIUS', 16, 8, 20),
     chaseRange: envNumber('CHASE_RANGE', 8, 4, 16),
     attackRange: envNumber('ATTACK_RANGE', 3.4, 2.5, 4.5)
 };
@@ -147,6 +150,10 @@ let latestAdventureCraftingPlan = null;
 let lastAdventureCraftingPlanAt = 0;
 let adventureCraftingBusy = false;
 let adventureCraftingRetryAt = 0;
+const adventureExploration = createExplorationState();
+let latestAdventureExplorationTarget = null;
+let lastAdventureExplorationPlanAt = 0;
+let lastAdventureExplorationReason = '';
 
 let spawned = false;
 let registered = false;
@@ -1111,6 +1118,48 @@ async function autonomousTick() {
             await runAdventureCrafting();
             return;
         }
+        const needsExplorationForResources =
+            (latestAdventurePlan?.goal === ADVENTURE_GOALS.GET_FOOD && !latestAdventureResources?.food?.length) ||
+            (latestAdventurePlan?.goal === ADVENTURE_GOALS.GET_WOOD && !latestAdventureResources?.wood?.length);
+        if ((latestAdventurePlan?.goal === ADVENTURE_GOALS.OBSERVE || needsExplorationForResources) && CONFIG.adventureExplorationEnabled) {
+            if (!adventureExploration.anchor) {
+                startExploration(adventureExploration, bot.entity.position, CONFIG.adventureExploreRadius);
+            }
+            if (!latestAdventureExplorationTarget && Date.now() - lastAdventureExplorationPlanAt >= 5000) {
+                const explorationPlan = planExplorationTarget(bot, adventureExploration, { maxDistance: 20, maxNodes: 600 });
+                lastAdventureExplorationPlanAt = Date.now();
+                if (explorationPlan.ok) {
+                    latestAdventureExplorationTarget = explorationPlan.target;
+                    lastAdventureExplorationReason = '';
+                    log(`[ADVENTURE] Exploring toward a safe waypoint ${explorationPlan.target.distance} blocks from the start.`);
+                } else if (explorationPlan.reason && explorationPlan.reason !== lastAdventureExplorationReason) {
+                    lastAdventureExplorationReason = explorationPlan.reason;
+                    log(`[ADVENTURE] Exploration paused: ${explorationPlan.reason}`);
+                }
+            }
+            if (latestAdventureExplorationTarget) {
+                runAdventureNavigation([latestAdventureExplorationTarget], {
+                    plannedPath: latestAdventureExplorationTarget.path,
+                    anchor: adventureExploration.anchor,
+                    radius: adventureExploration.radius,
+                    onArrive: () => {
+                        markExplorationVisited(adventureExploration, latestAdventureExplorationTarget);
+                        log('[ADVENTURE] Safe exploration waypoint reached and recorded.');
+                        latestAdventureExplorationTarget = null;
+                        lastAdventureExplorationPlanAt = Date.now();
+                        resetAdventureNavigation();
+                    },
+                    onBlocked: reason => {
+                        markExplorationFailed(adventureExploration, latestAdventureExplorationTarget);
+                        log(`[ADVENTURE] Exploration waypoint skipped: ${reason}`);
+                        latestAdventureExplorationTarget = null;
+                        lastAdventureExplorationPlanAt = Date.now();
+                        resetAdventureNavigation();
+                    }
+                });
+                return;
+            }
+        }
         resetAdventureNavigation();
         stopAutonomousMovement();
         return;
@@ -1276,7 +1325,7 @@ async function runAdventureGathering(targets) {
     }
 }
 
-function runAdventureNavigation(targets) {
+function runAdventureNavigation(targets, options = {}) {
     if (!Array.isArray(targets) || !targets.length || !bot.entity?.position) {
         resetAdventureNavigation();
         stopAutonomousMovement();
@@ -1297,14 +1346,24 @@ function runAdventureNavigation(targets) {
     if (Array.isArray(adventureNavigationPath) &&
         adventureNavigationPathIndex >= adventureNavigationPath.length) {
         stopAutonomousMovement();
+        if (typeof options.onArrive === 'function') options.onArrive();
         return true;
     }
 
     if (!Array.isArray(adventureNavigationPath) || now - adventureNavigationLastPlanAt >= 5000) {
-        const route = planResourceApproach(bot, targets, { maxDistance: 20, maxNodes: 600 });
+        const route = options.plannedPath && !Array.isArray(adventureNavigationPath)
+            ? {
+                ok: true,
+                path: options.plannedPath,
+                target: targets[0],
+                targetKey: `${targets[0].kind}:${targets[0].block}:${targets[0].position.x}:${targets[0].position.y}:${targets[0].position.z}`,
+                arrived: options.plannedPath.length === 0
+            }
+            : planResourceApproach(bot, targets, { maxDistance: 20, maxNodes: 600 });
         adventureNavigationLastPlanAt = now;
         adventureNavigationLookKey = '';
         if (!route.ok) {
+            if (typeof options.onBlocked === 'function') options.onBlocked(route.reason || 'No safe route was found.');
             adventureNavigationPath = [];
             adventureNavigationPathIndex = 0;
             adventureNavigationTargetKey = 'blocked';
@@ -1313,18 +1372,28 @@ function runAdventureNavigation(targets) {
             log(`[ADVENTURE] Resource approach paused: ${route.reason}`);
             return true;
         }
+        if (options.anchor && Array.isArray(route.path) && route.path.some(point =>
+            Math.hypot(point.x - options.anchor.x, point.z - options.anchor.z) > options.radius)) {
+            if (typeof options.onBlocked === 'function') options.onBlocked('The route would leave the exploration boundary.');
+            resetAdventureNavigation();
+            stopAutonomousMovement();
+            return true;
+        }
         adventureNavigationPath = route.path;
         adventureNavigationPathIndex = 0;
         adventureNavigationTargetKey = route.targetKey;
         if (route.arrived) {
             stopAutonomousMovement();
-            log(`[ADVENTURE] Reached a safe work position beside ${route.target.block}.`);
+            if (typeof options.onArrive === 'function') options.onArrive();
+            else log(`[ADVENTURE] Reached a safe work position beside ${route.target.block}.`);
             return true;
         }
     }
 
     const waypoint = adventureNavigationPath[adventureNavigationPathIndex];
-    if (!waypoint || !validateAdventureWaypoint(bot, waypoint)) {
+    if (!waypoint || !validateAdventureWaypoint(bot, waypoint) ||
+        (options.anchor && Math.hypot(waypoint.x - options.anchor.x, waypoint.z - options.anchor.z) > options.radius)) {
+        if (typeof options.onBlocked === 'function') options.onBlocked('A waypoint became unsafe or crossed the exploration boundary.');
         resetAdventureNavigation();
         adventureNavigationBlockedUntil = now + 2000;
         stopAutonomousMovement();
@@ -1342,7 +1411,8 @@ function runAdventureNavigation(targets) {
         adventureNavigationPathIndex++;
         if (adventureNavigationPathIndex >= adventureNavigationPath.length) {
             stopAutonomousMovement();
-            log('[ADVENTURE] Reached a safe work position beside the resource.');
+            if (typeof options.onArrive === 'function') options.onArrive();
+            else log('[ADVENTURE] Reached a safe work position beside the resource.');
             return true;
         }
     }
@@ -1519,7 +1589,9 @@ function formatAdventureStatus() {
     const craftingSummary = latestAdventureCraftingPlan?.reason
         ? `Crafting: ${latestAdventureCraftingPlan.reason}`
         : '';
-    return `Adventure ${currentMode === 'adventure' ? 'active' : 'inactive'}; goal ${plan.goal}: ${plan.reason} ${resourceSummary} ${nearest} ${craftingSummary}`.trim();
+    const exploration = explorationStatus(adventureExploration);
+    const explorationSummary = `Exploration: ${CONFIG.adventureExplorationEnabled ? 'enabled' : 'disabled'}, radius ${exploration.radius}, ${exploration.visited} waypoint(s) visited${latestAdventureExplorationTarget ? ', moving to a safe waypoint' : ''}.`;
+    return `Adventure ${currentMode === 'adventure' ? 'active' : 'inactive'}; goal ${plan.goal}: ${plan.reason} ${resourceSummary} ${nearest} ${craftingSummary} ${explorationSummary}`.trim();
 }
 
 function switchBotMode(nextMode, source = 'Owner') {
@@ -1544,10 +1616,17 @@ function switchBotMode(nextMode, source = 'Owner') {
     resetAdventureNavigation();
     lastAdventurePlanAt = 0;
     lastAdventureResourceScanAt = 0;
+    latestAdventureExplorationTarget = null;
+    lastAdventureExplorationPlanAt = 0;
+    lastAdventureExplorationReason = '';
+    resetExploration(adventureExploration);
+    if (currentMode === 'adventure' && bot.entity?.position) {
+        startExploration(adventureExploration, bot.entity.position, CONFIG.adventureExploreRadius);
+    }
     if (currentMode === 'help') {
         log(`[MODE] Help Mode enabled by ${source}. Existing owner-directed tasks, permissions, approvals, and safety rules remain active; combat is disabled.`);
     } else if (currentMode === 'adventure') {
-        log(`[MODE] Adventure Mode enabled by ${source}. Autonomous survival planning is active; combat is disabled. Owner-follow: ${followOwner ? 'on' : 'off'}.`);
+        log(`[MODE] Adventure Mode enabled by ${source}. Autonomous survival planning and bounded exploration are active; combat is disabled. Owner-follow: ${followOwner ? 'on' : 'off'}.`);
     } else {
         log(`[MODE] Fight Mode enabled by ${source}. Existing combat behavior is restored.`);
     }
