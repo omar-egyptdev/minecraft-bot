@@ -60,6 +60,20 @@ When enabled, Adventure Mode:
 
 The executor does not mine stone/ores, open containers, transfer/drop items, or craft. Test in a clear area of your own server first; the `.env` setting can disable gathering at any time.
 
+## Autonomous crafting and equipment progression (stage 4)
+
+Adventure Mode reuses the existing guarded crafting implementation. It plans one crafting operation at a time, using the live recipe registry and the same ingredient inspection that protects rare/protected materials. The progression is deliberately conservative:
+
+- Convert a small amount of gathered logs into matching planks.
+- Make a small stick reserve from planks.
+- Craft a crafting table when the recipe and materials are available.
+- When a crafting table is already placed nearby, craft available wooden, stone, or iron pickaxe/axe/shovel upgrades only when they improve the tool currently held in inventory.
+- Verify crafted output through inventory counts, then attempt to equip the new tool and verify the equipment slot.
+
+The bot does not place a crafting table automatically in this stage. If it has crafted one but cannot find a nearby placed table, it reports that the table must be placed before tool crafting can continue. It does not consume diamond, emerald, netherite, or other ingredients blocked by the existing crafting safety policy. Only one crafting action runs per cooldown window. Help Mode crafting remains owner-requested and approval-controlled; autonomous crafting is isolated to Adventure Mode.
+
+Stage 4 unit tests and CI do not replace live validation on the Powerupstack server. Confirm recipe behavior and equipped-tool changes in a safe test area before relying on it.
+
 ## Safety boundaries
 
 - Adventure Mode never runs Fight Mode's autonomous combat or revenge behavior.
