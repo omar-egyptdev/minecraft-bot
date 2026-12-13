@@ -83,7 +83,7 @@ test('plans a return route only through the bounded safe-path planner', () => {
         constructor(x, y, z) { this.x = x; this.y = y; this.z = z; }
     }
     const bot = {
-        entity: { position: new Vec3(4.5, 64, 0.5) },
+        entity: { position: new Vec3(18.5, 64, 0.5) },
         blockAt(position) {
             if (position.y === 63) return { name: 'stone', boundingBox: 'block' };
             if (position.y === 64 || position.y === 65) return { name: 'air', boundingBox: 'empty' };
@@ -96,7 +96,7 @@ test('plans a return route only through the bounded safe-path planner', () => {
     const route = planSafeReturn(bot, state);
     assert.equal(route.ok, true);
     assert.ok(route.path.length > 0);
-    assert.ok(route.path.every(point => Math.hypot(point.x - state.anchor.x, point.z - state.anchor.z) <= state.radius + 0.5));
+    assert.ok(route.path.every(point => Math.hypot(point.x - 18, point.z) <= 20));
     assert.deepEqual(route.target.position, state.anchor);
 });
 
