@@ -42,6 +42,15 @@ test('safe path finder routes around a solid obstacle instead of walking through
     assert.ok(result.path.some(node => node.z !== 0));
 });
 
+test('safe path finder supports precise adjacent work-position destinations', () => {
+    const bot = makeBot();
+    const result = findSafePath(bot, { x: 4.5, y: 1, z: 0.5 }, {
+        maxDistance: 20, goalRadius: 0.35, goalVerticalTolerance: 0.55
+    });
+    assert.equal(result.ok, true);
+    assert.equal(result.path.at(-1).x, 4);
+});
+
 test('safe path finder refuses hazards and unknown block states', () => {
     const hazard = makeBot({ hazards: [[1, 1, 0]] });
     const hazardResult = findSafePath(hazard, { x: 4.5, y: 1, z: 0.5 });

@@ -6,6 +6,7 @@ const ADVENTURE_GOALS = Object.freeze({
     RECOVER: 'recover',
     EAT: 'eat',
     GET_FOOD: 'get_food',
+    GET_WOOD: 'get_wood',
     FOLLOW_OWNER: 'follow_owner',
     OBSERVE: 'observe'
 });
@@ -13,6 +14,7 @@ const ADVENTURE_GOALS = Object.freeze({
 const DEFAULTS = Object.freeze({
     foodThreshold: 12,
     foodReserve: 4,
+    woodReserve: 8,
     followDistance: 6
 });
 
@@ -25,9 +27,8 @@ function finiteOr(value, fallback = null) {
  * Deterministic first-stage Adventure planner.
  *
  * This module deliberately chooses only goals whose actions already have safe,
- * bounded executors in the application. Gathering, mining, crafting and
- * exploration are reported as future progression needs, never dispatched
- * until their executors and verification tests exist.
+ * bounded executors in the application. Resource gathering is dispatched only
+ * when explicitly enabled; mining, crafting and exploration remain future goals.
  */
 function planAdventure(state = {}, options = {}) {
     const config = { ...DEFAULTS, ...options };
@@ -49,10 +50,13 @@ function planAdventure(state = {}, options = {}) {
         }
         return {
             goal: ADVENTURE_GOALS.GET_FOOD,
-            actionable: false,
+            actionable: state.gatheringEnabled === true && Number(state.nearbyFoodCount) > 0,
             priority: 95,
-            reason: 'Hunger is low and no ordinary food is ready in the hotbar.',
-            blockedUntilGatheringExecutor: true
+            reason: state.nearbyFoodCount > 0
+                ? `Hunger is low, no ordinary food is ready in the hotbar, and ${Math.floor(state.nearbyFoodCount)} mature crop target(s) are visible.`
+                : 'Hunger is low and no ordinary food is ready in the hotbar; no mature crop target is visible.',
+            nearbyTargets: Math.max(0, Math.floor(finiteOr(state.nearbyFoodCount, 0))),
+            blockedUntilGatheringExecutor: state.gatheringEnabled !== true
         };
     }
 
@@ -62,12 +66,31 @@ function planAdventure(state = {}, options = {}) {
     }
 
     if (foodCount < config.foodReserve) {
+        const nearbyFoodCount = Math.max(0, Math.floor(finiteOr(state.nearbyFoodCount, 0)));
         return {
             goal: ADVENTURE_GOALS.GET_FOOD,
-            actionable: false,
+            actionable: state.gatheringEnabled === true && Number(state.nearbyFoodCount) > 0,
             priority: 35,
-            reason: 'Food reserve is below target.',
-            blockedUntilGatheringExecutor: true
+            reason: nearbyFoodCount
+                ? `Food reserve is below target; ${nearbyFoodCount} mature, safely approachable crop target(s) were found.`
+                : 'Food reserve is below target; no safe mature crop target is currently visible.',
+            nearbyTargets: nearbyFoodCount,
+            blockedUntilGatheringExecutor: state.gatheringEnabled !== true
+        };
+    }
+
+    const woodCount = Math.max(0, Math.floor(finiteOr(state.woodCount, config.woodReserve)));
+    if (woodCount < config.woodReserve) {
+        const nearbyWoodCount = Math.max(0, Math.floor(finiteOr(state.nearbyWoodCount, 0)));
+        return {
+            goal: ADVENTURE_GOALS.GET_WOOD,
+            actionable: state.gatheringEnabled === true && Number(state.nearbyWoodCount) > 0,
+            priority: 25,
+            reason: nearbyWoodCount
+                ? `Wood reserve is below target; ${nearbyWoodCount} tree candidate(s) with matching leaves and safe adjacent footing were found.`
+                : 'Wood reserve is below target; no confirmed nearby tree candidate was found.',
+            nearbyTargets: nearbyWoodCount,
+            blockedUntilGatheringExecutor: state.gatheringEnabled !== true
         };
     }
 

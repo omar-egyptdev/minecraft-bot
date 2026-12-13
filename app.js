@@ -14,6 +14,9 @@ const { createRequire } = require('module');
 const { uIOhook, UiohookKey } = require('uiohook-napi');
 const { createHelpMode, createInventorySnapshot, recommendEquipment, assessSurvival, MemoryStore, planCrafting, inspectCraftingApproval, recommendToolForBlock, recommendToolForTask, createWorldSnapshot, planInventoryOrganization, previewBlueprint, equipBestItem, isExplicitEquipRequest, recommendHelpEquipment, assessItemUse, executeCrafting, isExplicitCraftRequest, moveCommonFoodToHotbar, isExplicitFoodOrganizationRequest, sortInventorySafely, validateBuildEnvironment, placeBlueprintBatch, MAX_BUILD_PLACEMENTS, validateTransferRequest, executeChestTransfer, validateDisposalRequest, disposeInventoryItem, inspectPotionForUse, useApprovedPotion, findSafePath, isWalkable, ACTIONS } = require('./help');
 const { createAdventureMode, ADVENTURE_GOALS } = require('./adventure/planner');
+const { scanAdventureResources } = require('./adventure/resources');
+const { planResourceApproach, validateAdventureWaypoint } = require('./adventure/navigation');
+const { gatherAdventureResource } = require('./adventure/gathering');
 
 // ============================================
 // CONFIGURATION (.env)
@@ -111,6 +114,8 @@ const CONFIG = {
     helpFoodThreshold: envNumber('HELP_FOOD_THRESHOLD', 12, 4, 19),
     adventureAutoEat: envBoolean('ADVENTURE_AUTO_EAT', true),
     adventureFoodThreshold: envNumber('ADVENTURE_FOOD_THRESHOLD', 12, 4, 19),
+    // Keep destructive gathering disabled until the owner validates live MineBerry navigation.
+    adventureGatheringEnabled: envBoolean('ADVENTURE_GATHERING_ENABLED', true),
     chaseRange: envNumber('CHASE_RANGE', 8, 4, 16),
     attackRange: envNumber('ATTACK_RANGE', 3.4, 2.5, 4.5)
 };
@@ -127,6 +132,16 @@ const helpMemory = new MemoryStore({ filePath: path.join(__dirname, 'memory', 'h
 let currentMode = 'fight'; // Preserve the existing behavior as the startup default.
 let lastAdventurePlanAt = 0;
 let latestAdventurePlan = null;
+let latestAdventureResources = null;
+let lastAdventureResourceScanAt = 0;
+let adventureNavigationPath = null;
+let adventureNavigationPathIndex = 0;
+let adventureNavigationTargetKey = '';
+let adventureNavigationLastPlanAt = 0;
+let adventureNavigationLookKey = '';
+let adventureNavigationBlockedUntil = 0;
+let adventureGatheringBusy = false;
+let adventureGatheringRetryAt = 0;
 
 let spawned = false;
 let registered = false;
@@ -1033,6 +1048,10 @@ async function autonomousTick() {
     if (consumingItem) return;
 
     if (currentMode === 'adventure') {
+        if (Date.now() - lastAdventureResourceScanAt >= 5000) {
+            latestAdventureResources = scanAdventureResources(bot, { maxDistance: 12, maxTargets: 6 });
+            lastAdventureResourceScanAt = Date.now();
+        }
         if (Date.now() - lastAdventurePlanAt >= 1000) {
             const inventory = createInventorySnapshot(bot);
             const owner = getOwnerPlayer();
@@ -1045,6 +1064,10 @@ async function autonomousTick() {
                 health: bot.health,
                 food: bot.food,
                 foodCount: inventory.items.filter(item => item.isCommonFood).reduce((total, item) => total + item.count, 0),
+                woodCount: inventory.items.filter(item => /(?:_log|_wood)$/.test(item.name)).reduce((total, item) => total + item.count, 0),
+                nearbyFoodCount: latestAdventureResources?.counts?.food || 0,
+                nearbyWoodCount: latestAdventureResources?.counts?.wood || 0,
+                gatheringEnabled: CONFIG.adventureGatheringEnabled,
                 hasHotbarFood: inventory.items.some(item => item.slot >= 36 && item.slot <= 44 && item.isCommonFood),
                 followOwner,
                 ownerDistance
@@ -1053,13 +1076,26 @@ async function autonomousTick() {
             if (latestAdventurePlan.changed) log(`[ADVENTURE] Goal: ${latestAdventurePlan.goal} — ${latestAdventurePlan.reason}`);
         }
         if (latestAdventurePlan?.goal === ADVENTURE_GOALS.EAT && await maybeAdventureEat()) {
+            resetAdventureNavigation();
             stopAutonomousMovement();
             return;
         }
         if (latestAdventurePlan?.goal === ADVENTURE_GOALS.FOLLOW_OWNER && followOwner) {
+            resetAdventureNavigation();
             runFollowOwner();
             return;
         }
+        if (latestAdventurePlan?.goal === ADVENTURE_GOALS.GET_FOOD && latestAdventureResources?.food?.length) {
+            runAdventureNavigation(latestAdventureResources.food);
+            await runAdventureGathering(latestAdventureResources.food);
+            return;
+        }
+        if (latestAdventurePlan?.goal === ADVENTURE_GOALS.GET_WOOD && latestAdventureResources?.wood?.length) {
+            runAdventureNavigation(latestAdventureResources.wood);
+            await runAdventureGathering(latestAdventureResources.wood);
+            return;
+        }
+        resetAdventureNavigation();
         stopAutonomousMovement();
         return;
     }
@@ -1141,6 +1177,150 @@ function resetHelpFollowPath() {
     helpFollowGoal = null;
     helpFollowLastPlanAt = 0;
     helpFollowLookKey = '';
+}
+
+function resetAdventureNavigation() {
+    adventureNavigationPath = null;
+    adventureNavigationPathIndex = 0;
+    adventureNavigationTargetKey = '';
+    adventureNavigationLastPlanAt = 0;
+    adventureNavigationLookKey = '';
+    adventureNavigationBlockedUntil = 0;
+}
+
+async function runAdventureGathering(targets) {
+    if (!CONFIG.adventureGatheringEnabled || adventureGatheringBusy ||
+        Date.now() < adventureGatheringRetryAt || currentMode !== 'adventure' ||
+        emergencyStopped || !spawned || !bot.entity?.position ||
+        !Array.isArray(targets) || !targets.length) return false;
+
+    const target = targets.find(candidate => candidate &&
+        `${candidate.kind}:${candidate.block}:${candidate.position?.x}:${candidate.position?.y}:${candidate.position?.z}` === adventureNavigationTargetKey);
+    if (!target || !Array.isArray(target.standPositions)) return false;
+
+    const position = bot.entity.position;
+    const isAtValidatedStand = target.standPositions.some(stand =>
+        Math.abs(position.x - (stand.x + 0.5)) <= 0.65 &&
+        Math.abs(position.z - (stand.z + 0.5)) <= 0.65 &&
+        Math.abs(position.y - stand.y) <= 0.55);
+    if (!isAtValidatedStand) return false;
+
+    adventureGatheringBusy = true;
+    try {
+        stopAutonomousMovement();
+        const result = await gatherAdventureResource(bot, target, {
+            maxReach: 4.5,
+            dropTimeoutMs: 3500,
+            replant: true
+        });
+        log(`[ADVENTURE] ${result.verified ? 'Gather verified' : 'Gather not verified'}: ${result.reason}`);
+        if (result.replant && !result.replant.verified) {
+            log(`[ADVENTURE] Crop replant warning: ${result.replant.reason}`);
+        }
+        adventureGatheringRetryAt = Date.now() + (result.verified ? 2500 : 8000);
+        latestAdventureResources = null;
+        lastAdventureResourceScanAt = 0;
+        resetAdventureNavigation();
+        return result.verified === true;
+    } catch (error) {
+        adventureGatheringRetryAt = Date.now() + 10000;
+        log(`[ADVENTURE] Gathering stopped after an error: ${error.message}`);
+        resetAdventureNavigation();
+        return false;
+    } finally {
+        adventureGatheringBusy = false;
+        stopAutonomousMovement();
+    }
+}
+
+function runAdventureNavigation(targets) {
+    if (!Array.isArray(targets) || !targets.length || !bot.entity?.position) {
+        resetAdventureNavigation();
+        stopAutonomousMovement();
+        return false;
+    }
+
+    const now = Date.now();
+    if (adventureNavigationBlockedUntil > now) {
+        stopAutonomousMovement();
+        return true;
+    }
+    if (adventureNavigationBlockedUntil && now >= adventureNavigationBlockedUntil) resetAdventureNavigation();
+    const currentTargetStillVisible = adventureNavigationTargetKey && adventureNavigationTargetKey !== 'blocked' &&
+        targets.some(target => target &&
+            `${target.kind}:${target.block}:${target.position?.x}:${target.position?.y}:${target.position?.z}` === adventureNavigationTargetKey);
+    if (adventureNavigationTargetKey && adventureNavigationTargetKey !== 'blocked' && !currentTargetStillVisible) resetAdventureNavigation();
+
+    if (Array.isArray(adventureNavigationPath) &&
+        adventureNavigationPathIndex >= adventureNavigationPath.length) {
+        stopAutonomousMovement();
+        return true;
+    }
+
+    if (!Array.isArray(adventureNavigationPath) || now - adventureNavigationLastPlanAt >= 5000) {
+        const route = planResourceApproach(bot, targets, { maxDistance: 20, maxNodes: 600 });
+        adventureNavigationLastPlanAt = now;
+        adventureNavigationLookKey = '';
+        if (!route.ok) {
+            adventureNavigationPath = [];
+            adventureNavigationPathIndex = 0;
+            adventureNavigationTargetKey = 'blocked';
+            adventureNavigationBlockedUntil = now + 5000;
+            stopAutonomousMovement();
+            log(`[ADVENTURE] Resource approach paused: ${route.reason}`);
+            return true;
+        }
+        adventureNavigationPath = route.path;
+        adventureNavigationPathIndex = 0;
+        adventureNavigationTargetKey = route.targetKey;
+        if (route.arrived) {
+            stopAutonomousMovement();
+            log(`[ADVENTURE] Reached a safe work position beside ${route.target.block}.`);
+            return true;
+        }
+    }
+
+    const waypoint = adventureNavigationPath[adventureNavigationPathIndex];
+    if (!waypoint || !validateAdventureWaypoint(bot, waypoint)) {
+        resetAdventureNavigation();
+        adventureNavigationBlockedUntil = now + 2000;
+        stopAutonomousMovement();
+        log('[ADVENTURE] Resource route became unsafe; stopping before replanning.');
+        return true;
+    }
+
+    const VectorClass = bot.entity.position.constructor;
+    const target = new VectorClass(waypoint.x + 0.5, waypoint.y, waypoint.z + 0.5);
+    const horizontalDistance = Math.hypot(
+        bot.entity.position.x - target.x,
+        bot.entity.position.z - target.z
+    );
+    if (horizontalDistance < 0.35 && Math.abs(bot.entity.position.y - target.y) < 0.55) {
+        adventureNavigationPathIndex++;
+        if (adventureNavigationPathIndex >= adventureNavigationPath.length) {
+            stopAutonomousMovement();
+            log('[ADVENTURE] Reached a safe work position beside the resource.');
+            return true;
+        }
+    }
+
+    const next = adventureNavigationPath[adventureNavigationPathIndex];
+    if (!next) {
+        stopAutonomousMovement();
+        return true;
+    }
+    const nextTarget = new VectorClass(next.x + 0.5, next.y, next.z + 0.5);
+    const lookKey = next.x + ',' + next.y + ',' + next.z;
+    if (lookKey !== adventureNavigationLookKey) {
+        adventureNavigationLookKey = lookKey;
+        try {
+            Promise.resolve(bot.lookAt(nextTarget.offset(0, 1.2, 0), true)).catch(() => {});
+        } catch {}
+    }
+    setControl('sprint', false);
+    setControl('jump', next.y > Math.floor(bot.entity.position.y));
+    setControl('forward', true);
+    return true;
 }
 
 function runFollowOwner() {
@@ -1282,6 +1462,20 @@ function getGameState() {
     };
 }
 
+function formatAdventureStatus() {
+    const plan = latestAdventurePlan || { goal: 'waiting', reason: 'Adventure Mode has not planned yet.' };
+    const resources = latestAdventureResources;
+    const resourceSummary = resources?.available
+        ? `Nearby scan (${resources.scanRadius} blocks): ${resources.counts.wood} tree(s), ${resources.counts.food} mature crop(s).`
+        : 'Nearby resource scan is not available yet.';
+    const nearest = resources?.wood?.[0]
+        ? `Nearest tree: ${resources.wood[0].block} at ${resources.wood[0].distance} blocks.`
+        : resources?.food?.[0]
+            ? `Nearest mature crop: ${resources.food[0].block} at ${resources.food[0].distance} blocks.`
+            : '';
+    return `Adventure ${currentMode === 'adventure' ? 'active' : 'inactive'}; goal ${plan.goal}: ${plan.reason} ${resourceSummary} ${nearest}`.trim();
+}
+
 function switchBotMode(nextMode, source = 'Owner') {
     const requested = String(nextMode || '').toLowerCase();
     if (!['fight', 'help', 'adventure'].includes(requested)) {
@@ -1298,7 +1492,10 @@ function switchBotMode(nextMode, source = 'Owner') {
     currentMode = requested;
     adventureMode.reset();
     latestAdventurePlan = null;
+    latestAdventureResources = null;
+    resetAdventureNavigation();
     lastAdventurePlanAt = 0;
+    lastAdventureResourceScanAt = 0;
     if (currentMode === 'help') {
         log(`[MODE] Help Mode enabled by ${source}. Existing owner-directed tasks, permissions, approvals, and safety rules remain active; combat is disabled.`);
     } else if (currentMode === 'adventure') {
@@ -2709,8 +2906,7 @@ function handleOwnerMessage(message) {
         return;
     }
     if (lower === 'adventure status') {
-        const plan = latestAdventurePlan || { goal: 'waiting', reason: 'Adventure Mode has not planned yet.' };
-        sendOwnerMessage(`Adventure ${currentMode === 'adventure' ? 'active' : 'inactive'}; goal ${plan.goal}: ${plan.reason}`);
+        sendOwnerMessage(formatAdventureStatus());
         return;
     }
     if (['stop', 'pause', 'emergency stop', 'halt'].includes(lower)) {
@@ -3001,8 +3197,7 @@ function sendCommand(command) {
     if (normalized === 'mode fight') return switchBotMode('fight', 'Console command');
     if (normalized === 'mode adventure') return switchBotMode('adventure', 'Console command');
     if (normalized === 'adventure status') {
-        const plan = latestAdventurePlan || { goal: 'waiting', reason: 'Adventure Mode has not planned yet.' };
-        log(`[ADVENTURE] Mode: ${currentMode}; goal: ${plan.goal}; ${plan.reason}`);
+        log(`[ADVENTURE] ${formatAdventureStatus()}`);
         return;
     }
     if (normalized === 'control') return enableControlMode();

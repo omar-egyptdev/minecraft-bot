@@ -44,8 +44,12 @@ function findSafePath(bot, targetPosition, options = {}) {
         y: Number(targetPosition.y),
         z: Number(targetPosition.z)
     };
-    const isGoal = node => Math.abs(node.y - target.y) <= 1 &&
-        Math.hypot(node.x + 0.5 - target.x, node.z + 0.5 - target.z) <= 2.5;
+    const goalRadius = Number.isFinite(options.goalRadius) ? Math.max(0.25, Math.min(2.5, options.goalRadius)) : 2.5;
+    const goalVerticalTolerance = Number.isFinite(options.goalVerticalTolerance)
+        ? Math.max(0, Math.min(1, options.goalVerticalTolerance))
+        : 1;
+    const isGoal = node => Math.abs(node.y - target.y) <= goalVerticalTolerance &&
+        Math.hypot(node.x + 0.5 - target.x, node.z + 0.5 - target.z) <= goalRadius;
     if (isGoal(start)) return { ok: true, path: [], nodesVisited: 0 };
 
     const queue = [start];

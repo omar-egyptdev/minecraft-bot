@@ -36,11 +36,24 @@ test('Adventure Mode is isolated from Fight Mode and keeps Help Mode separate', 
     assert.match(app, /\['fight', 'help', 'adventure'\]/);
     assert.match(app, /normalized === 'mode adventure'.*switchBotMode\('adventure'/);
     assert.match(app, /lower === 'mode adventure'[\s\S]*?switchBotMode\('adventure'/);
-    assert.match(app, /if \(currentMode === 'adventure'\) \{[\s\S]{0,1200}ADVENTURE_GOALS/);
+    assert.match(app, /if \(currentMode === 'adventure'\) \{[\s\S]{0,2400}ADVENTURE_GOALS/);
     assert.match(app, /if \(currentMode === 'adventure'\) \{\s*return \{ ok: false, message: 'Attacking is disabled in Adventure Mode/);
     assert.match(app, /if \(currentMode === 'adventure'\) return \{ ok: false, message: 'Ender pearl use is disabled in Adventure Mode/);
     assert.match(app, /if \(currentMode === 'help' \|\| currentMode === 'adventure' \|\| emergencyStopped/);
     assert.match(app, /async function runAiRequest\(reason, ownerMessage = null\) \{\s*if \(currentMode === 'adventure'/);
+});
+
+test('Adventure Mode performs bounded read-only resource discovery and reports candidates', () => {
+    assert.match(app, /require\('\.\/adventure\/resources'\)/);
+    assert.match(app, /Date\.now\(\) - lastAdventureResourceScanAt >= 5000/);
+    assert.match(app, /scanAdventureResources\(bot, \{ maxDistance: 12, maxTargets: 6 \}\)/);
+    assert.match(app, /function formatAdventureStatus\(\)/);
+    assert.match(app, /function runAdventureNavigation\(targets\)/);
+    assert.match(app, /planResourceApproach\(bot, targets, \{ maxDistance: 20, maxNodes: 600 \}\)/);
+    assert.match(app, /validateAdventureWaypoint\(bot, waypoint\)/);
+    assert.match(app, /adventureNavigationBlockedUntil/);
+    assert.match(app, /latestAdventureResources\?\.counts\?\.food/);
+    assert.match(app, /latestAdventureResources\?\.counts\?\.wood/);
 });
 
 test('Help Mode emergency stop and resume have dedicated command aliases', () => {
