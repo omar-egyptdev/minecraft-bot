@@ -151,6 +151,7 @@ async function gatherAdventureResource(bot, target, options = {}) {
     }
 
     let previousSlot = Number.isInteger(bot.quickBarSlot) ? bot.quickBarSlot : 0;
+    const previousHeld = bot.heldItem || null;
     let equippedTool = null;
     if (target.kind === 'wood') {
         const inventory = createInventorySnapshot(bot);
@@ -198,7 +199,7 @@ async function gatherAdventureResource(bot, target, options = {}) {
     } finally {
         if (equippedTool && bot.entity && !options.keepToolEquipped) {
             try {
-                if (bot.heldItem && bot.heldItem !== equippedTool) await bot.equip(equippedTool, 'hand');
+                if (previousHeld) await bot.equip(previousHeld, 'hand');
                 else bot.setQuickBarSlot(previousSlot);
             } catch {
                 try { bot.setQuickBarSlot(previousSlot); } catch {}
