@@ -8,8 +8,8 @@ const path = require('node:path');
 const app = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
 const worldAwareness = fs.readFileSync(path.join(__dirname, '..', 'help', 'worldAwareness.js'), 'utf8');
 
-test('existing Fight Mode remains the startup default', () => {
-    assert.match(app, /let currentMode = 'fight'/);
+test('Help Mode is the startup default while Fight Mode remains available', () => {
+    assert.match(app, /let currentMode = 'help'/);
     assert.match(app, /function pickCombatTarget\(/);
     assert.match(app, /function attackEntity\(/);
 });
