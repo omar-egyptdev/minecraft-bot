@@ -23,6 +23,7 @@ const { createWorldMemory, updateWorldMemory, recordResourceOutcome, worldMemory
 const { createSafeReturnState, startSafeReturnSession, resetSafeReturn, getSafeReturnTrigger, requestSafeReturn, planSafeReturn, markSafeReturnBlocked, markSafeReturnArrived, safeReturnStatus } = require('./adventure/safe-return');
 const { createObstacleClearer, MOVEMENT_CONTROLS } = require('./obstacle-clearing');
 const { enableTransferHandshake } = require('./transfer-handshake');
+const { isConnectionThrottled, getReconnectDelay } = require('./connection-diagnostics');
 
 // ============================================
 // CONFIGURATION (.env)
@@ -582,8 +583,8 @@ function scheduleReconnect() {
     const backoffDelay = waking
         ? CONFIG.reconnectBaseMs * 3
         : Math.min(60000, CONFIG.reconnectBaseMs * 2 ** (reconnectAttempts - 1));
+    const delay = getReconnectDelay(backoffDelay, reconnectNotBefore);
     const throttleDelay = Math.max(0, reconnectNotBefore - Date.now());
-    const delay = Math.max(backoffDelay, throttleDelay);
 
     if (throttleDelay > 0) {
         log(`[BOT] The server rate-limited connections. Pausing retries for another ${Math.ceil(throttleDelay / 1000)}s.`);
@@ -4018,7 +4019,7 @@ function registerServerEvents() {
         lastKickReason = typeof reason === 'string' ? reason : JSON.stringify(reason);
         log('[BOT] Kicked by server:');
         console.log(typeof reason === 'string' ? reason : JSON.stringify(reason, null, 2));
-        if (/connection throttled|wait before reconnecting|too many connections/i.test(lastKickReason)) {
+        if (isConnectionThrottled(lastKickReason)) {
             // Respect the host's rate limit instead of hammering it with 5/10/20-second retries.
             reconnectNotBefore = Math.max(reconnectNotBefore, Date.now() + 60000);
             log('[BOT] Server connection throttle detected. Automatic retries will pause for at least 60 seconds.');
