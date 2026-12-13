@@ -650,8 +650,10 @@ function setControl(control, enabled) {
         return;
     }
     if (control === 'forward' && enabled && !emergencyStopped && obstacleClearer.handleMovementIntent(bot)) {
-        try { bot.setControlState('forward', false); } catch {}
-        activeControls.delete('forward');
+        for (const movementControl of MOVEMENT_CONTROLS) {
+            try { bot.setControlState(movementControl, false); } catch {}
+            activeControls.delete(movementControl);
+        }
         return;
     }
 
