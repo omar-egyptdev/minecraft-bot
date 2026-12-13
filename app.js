@@ -17,6 +17,7 @@ const { createAdventureMode, ADVENTURE_GOALS } = require('./adventure/planner');
 const { scanAdventureResources } = require('./adventure/resources');
 const { planResourceApproach, validateAdventureWaypoint } = require('./adventure/navigation');
 const { gatherAdventureResource } = require('./adventure/gathering');
+const { planAdventureCrafting, executeAdventureCrafting } = require('./adventure/crafting');
 
 // ============================================
 // CONFIGURATION (.env)
@@ -142,6 +143,10 @@ let adventureNavigationLookKey = '';
 let adventureNavigationBlockedUntil = 0;
 let adventureGatheringBusy = false;
 let adventureGatheringRetryAt = 0;
+let latestAdventureCraftingPlan = null;
+let lastAdventureCraftingPlanAt = 0;
+let adventureCraftingBusy = false;
+let adventureCraftingRetryAt = 0;
 
 let spawned = false;
 let registered = false;
@@ -1052,6 +1057,10 @@ async function autonomousTick() {
             latestAdventureResources = scanAdventureResources(bot, { maxDistance: 12, maxTargets: 6 });
             lastAdventureResourceScanAt = Date.now();
         }
+        if (Date.now() - lastAdventureCraftingPlanAt >= 5000) {
+            latestAdventureCraftingPlan = planAdventureCrafting(bot);
+            lastAdventureCraftingPlanAt = Date.now();
+        }
         if (Date.now() - lastAdventurePlanAt >= 1000) {
             const inventory = createInventorySnapshot(bot);
             const owner = getOwnerPlayer();
@@ -1064,10 +1073,12 @@ async function autonomousTick() {
                 health: bot.health,
                 food: bot.food,
                 foodCount: inventory.items.filter(item => item.isCommonFood).reduce((total, item) => total + item.count, 0),
-                woodCount: inventory.items.filter(item => /(?:_log|_wood)$/.test(item.name)).reduce((total, item) => total + item.count, 0),
+                woodCount: inventory.items.filter(item => /(?:_log|_wood|_planks)$/.test(item.name)).reduce((total, item) => total + item.count, 0),
                 nearbyFoodCount: latestAdventureResources?.counts?.food || 0,
                 nearbyWoodCount: latestAdventureResources?.counts?.wood || 0,
                 gatheringEnabled: CONFIG.adventureGatheringEnabled,
+                craftingActionable: latestAdventureCraftingPlan?.actionable === true,
+                craftingReason: latestAdventureCraftingPlan?.reason,
                 hasHotbarFood: inventory.items.some(item => item.slot >= 36 && item.slot <= 44 && item.isCommonFood),
                 followOwner,
                 ownerDistance
@@ -1093,6 +1104,11 @@ async function autonomousTick() {
         if (latestAdventurePlan?.goal === ADVENTURE_GOALS.GET_WOOD && latestAdventureResources?.wood?.length) {
             runAdventureNavigation(latestAdventureResources.wood);
             await runAdventureGathering(latestAdventureResources.wood);
+            return;
+        }
+        if (latestAdventurePlan?.goal === ADVENTURE_GOALS.CRAFT) {
+            resetAdventureNavigation();
+            await runAdventureCrafting();
             return;
         }
         resetAdventureNavigation();
@@ -1186,6 +1202,33 @@ function resetAdventureNavigation() {
     adventureNavigationLastPlanAt = 0;
     adventureNavigationLookKey = '';
     adventureNavigationBlockedUntil = 0;
+}
+
+async function runAdventureCrafting() {
+    if (adventureCraftingBusy || Date.now() < adventureCraftingRetryAt ||
+        currentMode !== 'adventure' || emergencyStopped || !spawned ||
+        !latestAdventureCraftingPlan?.actionable) return false;
+
+    adventureCraftingBusy = true;
+    try {
+        stopAutonomousMovement();
+        const result = await executeAdventureCrafting(bot, latestAdventureCraftingPlan);
+        log(`[ADVENTURE] ${result.verified ? 'Craft verified' : 'Craft not verified'}: ${result.reason}`);
+        if (result.equipment && !result.equipment.verified) {
+            log(`[ADVENTURE] Equip warning: ${result.equipment.reason}`);
+        }
+        adventureCraftingRetryAt = Date.now() + (result.verified ? 5000 : 12000);
+        latestAdventureCraftingPlan = null;
+        lastAdventureCraftingPlanAt = 0;
+        return result.verified === true;
+    } catch (error) {
+        adventureCraftingRetryAt = Date.now() + 15000;
+        log(`[ADVENTURE] Crafting stopped after an error: ${error.message}`);
+        return false;
+    } finally {
+        adventureCraftingBusy = false;
+        stopAutonomousMovement();
+    }
 }
 
 async function runAdventureGathering(targets) {
@@ -1473,7 +1516,10 @@ function formatAdventureStatus() {
         : resources?.food?.[0]
             ? `Nearest mature crop: ${resources.food[0].block} at ${resources.food[0].distance} blocks.`
             : '';
-    return `Adventure ${currentMode === 'adventure' ? 'active' : 'inactive'}; goal ${plan.goal}: ${plan.reason} ${resourceSummary} ${nearest}`.trim();
+    const craftingSummary = latestAdventureCraftingPlan?.reason
+        ? `Crafting: ${latestAdventureCraftingPlan.reason}`
+        : '';
+    return `Adventure ${currentMode === 'adventure' ? 'active' : 'inactive'}; goal ${plan.goal}: ${plan.reason} ${resourceSummary} ${nearest} ${craftingSummary}`.trim();
 }
 
 function switchBotMode(nextMode, source = 'Owner') {
@@ -1493,6 +1539,8 @@ function switchBotMode(nextMode, source = 'Owner') {
     adventureMode.reset();
     latestAdventurePlan = null;
     latestAdventureResources = null;
+    latestAdventureCraftingPlan = null;
+    lastAdventureCraftingPlanAt = 0;
     resetAdventureNavigation();
     lastAdventurePlanAt = 0;
     lastAdventureResourceScanAt = 0;

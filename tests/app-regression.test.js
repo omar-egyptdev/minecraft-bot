@@ -174,3 +174,16 @@ test('approving a queued Help Mode task immediately starts its executor without 
     assert.doesNotMatch(app, /name: 'run_approved_task'/);
     assert.doesNotMatch(app, /normalized\.startsWith\('run '\)/);
 });
+
+test('Adventure Mode integrates guarded autonomous crafting without changing Help Mode', () => {
+    assert.match(app, /require\('\.\/adventure\/crafting'\)/);
+    assert.match(app, /planAdventureCrafting\(bot\)/);
+    assert.match(app, /executeAdventureCrafting\(bot, latestAdventureCraftingPlan\)/);
+    assert.match(app, /latestAdventurePlan\?\.goal === ADVENTURE_GOALS\.CRAFT/);
+    assert.match(app, /adventureCraftingRetryAt/);
+});
+
+test('Adventure status reports the current crafting step or blocker', () => {
+    assert.match(app, /const craftingSummary = latestAdventureCraftingPlan\?\.reason/);
+    assert.match(app, /Crafting: \$\{latestAdventureCraftingPlan\.reason\}/);
+});

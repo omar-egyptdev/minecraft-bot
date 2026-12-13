@@ -58,7 +58,21 @@ When enabled, Adventure Mode:
 - Attempts crop replanting and reports separately if replant verification fails.
 - Uses a cooldown after success or failure and stops movement while the dig/replant action runs.
 
-The executor does not mine stone/ores, open containers, transfer/drop items, or craft. Test in a clear area of your own server first; the `.env` setting can disable gathering at any time.
+The executor does not mine stone/ores, open containers, or transfer/drop items. Test in a clear area of your own server first; the `.env` setting can disable gathering at any time.
+
+## Autonomous crafting and equipment progression (stage 4)
+
+Adventure Mode reuses the existing guarded crafting implementation. It plans one crafting operation at a time, using the live recipe registry and the same ingredient inspection that protects rare/protected materials. The progression is deliberately conservative:
+
+- Convert a small amount of gathered logs into matching planks.
+- Make a small stick reserve from planks.
+- Craft a crafting table when the recipe and materials are available.
+- When no table is nearby, place the crafted table only in a two-block-high clear space with verified solid support. Then craft available wooden, stone, or iron pickaxe/axe/shovel upgrades only when they improve the tool currently held in inventory.
+- Verify crafted output through inventory counts, then attempt to equip the new tool and verify the equipment slot.
+
+Crafting-table placement is bounded to a nearby clear location with a solid supporting block and is verified by checking the resulting world block. If no safe location is found, placement is refused and the table remains in inventory. It does not consume diamond, emerald, netherite, or other ingredients blocked by the existing crafting safety policy. Only one crafting action runs per cooldown window. Help Mode crafting remains owner-requested and approval-controlled; autonomous crafting is isolated to Adventure Mode.
+
+Stage 4 unit tests and CI do not replace live validation on the Powerupstack server. Confirm recipe behavior and equipped-tool changes in a safe test area before relying on it.
 
 ## Safety boundaries
 
