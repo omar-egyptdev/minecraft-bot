@@ -90,7 +90,7 @@ function planAdventure(state = {}, options = {}) {
                 ? `Wood reserve is below target; ${nearbyWoodCount} tree candidate(s) with matching leaves and safe adjacent footing were found.`
                 : 'Wood reserve is below target; no confirmed nearby tree candidate was found.',
             nearbyTargets: nearbyWoodCount,
-            blockedUntilGatheringExecutor: true
+            blockedUntilGatheringExecutor: state.gatheringEnabled !== true
         };
     }
 
