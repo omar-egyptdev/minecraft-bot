@@ -22,10 +22,10 @@ These settings are separate from `HELP_AUTO_EAT` and `HELP_FOOD_THRESHOLD`.
 Adventure Mode scans a 12-block radius every five seconds while active. It reports:
 
 - Tree candidates: supported log blocks that have nearby matching leaves and at least one safe adjacent standing position. Isolated logs are ignored to reduce the chance of targeting player-built structures.
-- Food candidates: mature wheat, carrots, potatoes, and beetroot crops with a safe adjacent standing position. Immature crops are ignored.
+- Food candidates: mature carrots, potatoes, and beetroot crops with a safe adjacent standing position. Immature crops are ignored. Wheat is deferred until the crafting stage can turn it into edible bread.
 - `/adventure status` reports the nearest candidate and counts from the latest scan.
 
-This stage does not dig, harvest, or replant any block. The next navigation stage adds a bounded route to a safe adjacent work tile. Harvesting and drop verification remain a separate stage.
+This scanner is read-only. It does not dig, harvest, or replant any block.
 
 ## First foundation stage
 
@@ -42,13 +42,29 @@ The planner may identify that food or wood gathering is needed and report visibl
 
 When the planner needs food or wood and a candidate is visible, Adventure Mode evaluates safe adjacent work tiles and chooses the shortest known-safe path. Routes are limited to 20 horizontal blocks and 600 visited nodes. The bot checks each waypoint again before moving, does not sprint, and stops if footing becomes unknown or hazardous. If no route exists, it waits and retries after a cooldown. It never walks onto the resource block itself.
 
-Navigation ends beside the target; it does not mine or harvest it. That is the next stage.
+Navigation ends beside the target; it does not mine or harvest it unless the separate gathering opt-in is enabled.
+
+## Verified gathering (stage 3)
+
+The gathering executor is deliberately opt-in. `ADVENTURE_GATHERING_ENABLED=false` is the default; leave it disabled until the stage-2 movement has been tested on a live MineBerry server.
+
+When enabled, Adventure Mode:
+- Rechecks the exact target block, diggability, crop maturity, and interaction reach immediately before breaking it.
+- Requires the bot to be standing on one of the target's previously validated safe adjacent tiles.
+- Breaks one block per action; it never runs a bulk-mining loop.
+- For wood, accepts only the supported log list and rechecks for nearby matching leaves. This is a heuristic, not proof that a log is naturally generated; do not enable it around player builds or protected structures.
+- For crops, requires the correct replant item and verified farmland before harvesting. Wheat is deferred because it is not directly edible and bread crafting is not implemented yet.
+- Verifies that the expected drop increased in inventory before reporting collection success.
+- Attempts crop replanting and reports separately if replant verification fails.
+- Uses a cooldown after success or failure and stops movement while the dig/replant action runs.
+
+The executor does not mine stone/ores, open containers, transfer/drop items, or craft. Gathering stays disabled by default until live navigation validation is completed.
 
 ## Safety boundaries
 
 - Adventure Mode never runs Fight Mode's autonomous combat or revenge behavior.
 - Adventure Mode has its own ordinary-food setting and threshold; rare healing items are not consumed by this planner.
-- The planner does not mine, dig, place blocks, drop items, open containers, or craft during this foundation stage.
+- Gathering is disabled by default. When explicitly enabled, the stage-3 executor only performs the bounded log/crop actions described above; mining, dropping items, opening containers, and crafting remain disabled.
 - Unsupported goals are reported, not executed.
 - The existing emergency stop remains authoritative.
 - Help Mode keeps its existing task queue, permissions, approval rules, memory, and commands.
@@ -56,10 +72,10 @@ Navigation ends beside the target; it does not mine or harvest it. That is the n
 ## Planned progression
 
 1. Survival and companion planner foundation.
-2. Safe wood/food gathering with bounded harvesting, crop replanting, and drop verification.
-3. Mining with tool checks, safe approach positions, hazard rejection, and collection verification.
-4. Autonomous crafting/equipment progression using verified recipes and resource budgets.
-5. Exploration with bounded navigation, return-to-owner behavior, and persistent location notes.
-6. Long-horizon goals, storage logistics, base building, and owner-priority scheduling.
+3. Safe wood/food gathering with bounded harvesting, crop replanting, and drop verification.
+4. Mining with tool checks, safe approach positions, hazard rejection, and collection verification.
+5. Autonomous crafting/equipment progression using verified recipes and resource budgets.
+6. Exploration with bounded navigation, return-to-owner behavior, and persistent location notes.
+7. Long-horizon goals, storage logistics, base building, and owner-priority scheduling.
 
 A stage is complete only when its action executors, regression tests, documentation, and live MineBerry validation are complete. Unit tests alone do not prove live-server compatibility.
