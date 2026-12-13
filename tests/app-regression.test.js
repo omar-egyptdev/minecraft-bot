@@ -48,6 +48,10 @@ test('Adventure Mode performs bounded read-only resource discovery and reports c
     assert.match(app, /Date\.now\(\) - lastAdventureResourceScanAt >= 5000/);
     assert.match(app, /scanAdventureResources\(bot, \{ maxDistance: 12, maxTargets: 6 \}\)/);
     assert.match(app, /function formatAdventureStatus\(\)/);
+    assert.match(app, /function runAdventureNavigation\(targets\)/);
+    assert.match(app, /planResourceApproach\(bot, targets, \{ maxDistance: 20, maxNodes: 600 \}\)/);
+    assert.match(app, /validateAdventureWaypoint\(bot, waypoint\)/);
+    assert.match(app, /adventureNavigationBlockedUntil/);
     assert.match(app, /latestAdventureResources\?\.counts\?\.food/);
     assert.match(app, /latestAdventureResources\?\.counts\?\.wood/);
 });
