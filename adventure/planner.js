@@ -6,6 +6,7 @@ const ADVENTURE_GOALS = Object.freeze({
     RECOVER: 'recover',
     EAT: 'eat',
     GET_FOOD: 'get_food',
+    GET_WOOD: 'get_wood',
     FOLLOW_OWNER: 'follow_owner',
     OBSERVE: 'observe'
 });
@@ -13,6 +14,7 @@ const ADVENTURE_GOALS = Object.freeze({
 const DEFAULTS = Object.freeze({
     foodThreshold: 12,
     foodReserve: 4,
+    woodReserve: 8,
     followDistance: 6
 });
 
@@ -62,11 +64,30 @@ function planAdventure(state = {}, options = {}) {
     }
 
     if (foodCount < config.foodReserve) {
+        const nearbyFoodCount = Math.max(0, Math.floor(finiteOr(state.nearbyFoodCount, 0)));
         return {
             goal: ADVENTURE_GOALS.GET_FOOD,
             actionable: false,
             priority: 35,
-            reason: 'Food reserve is below target.',
+            reason: nearbyFoodCount
+                ? `Food reserve is below target; ${nearbyFoodCount} mature, safely approachable crop target(s) were found.`
+                : 'Food reserve is below target; no safe mature crop target is currently visible.',
+            nearbyTargets: nearbyFoodCount,
+            blockedUntilGatheringExecutor: true
+        };
+    }
+
+    const woodCount = Math.max(0, Math.floor(finiteOr(state.woodCount, config.woodReserve)));
+    if (woodCount < config.woodReserve) {
+        const nearbyWoodCount = Math.max(0, Math.floor(finiteOr(state.nearbyWoodCount, 0)));
+        return {
+            goal: ADVENTURE_GOALS.GET_WOOD,
+            actionable: false,
+            priority: 25,
+            reason: nearbyWoodCount
+                ? `Wood reserve is below target; ${nearbyWoodCount} tree candidate(s) with matching leaves and safe adjacent footing were found.`
+                : 'Wood reserve is below target; no confirmed nearby tree candidate was found.',
+            nearbyTargets: nearbyWoodCount,
             blockedUntilGatheringExecutor: true
         };
     }
