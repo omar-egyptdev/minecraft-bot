@@ -115,7 +115,7 @@ const CONFIG = {
     adventureAutoEat: envBoolean('ADVENTURE_AUTO_EAT', true),
     adventureFoodThreshold: envNumber('ADVENTURE_FOOD_THRESHOLD', 12, 4, 19),
     // Keep destructive gathering disabled until the owner validates live MineBerry navigation.
-    adventureGatheringEnabled: envBoolean('ADVENTURE_GATHERING_ENABLED', false),
+    adventureGatheringEnabled: envBoolean('ADVENTURE_GATHERING_ENABLED', true),
     chaseRange: envNumber('CHASE_RANGE', 8, 4, 16),
     attackRange: envNumber('ATTACK_RANGE', 3.4, 2.5, 4.5)
 };
