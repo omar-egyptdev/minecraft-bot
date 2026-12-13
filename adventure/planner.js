@@ -51,13 +51,13 @@ function planAdventure(state = {}, options = {}) {
         }
         return {
             goal: ADVENTURE_GOALS.GET_FOOD,
-            actionable: false,
+            actionable: state.gatheringEnabled === true && Number(state.nearbyFoodCount) > 0,
             priority: 95,
             reason: state.nearbyFoodCount > 0
                 ? `Hunger is low, no ordinary food is ready in the hotbar, and ${Math.floor(state.nearbyFoodCount)} mature crop target(s) are visible.`
                 : 'Hunger is low and no ordinary food is ready in the hotbar; no mature crop target is visible.',
             nearbyTargets: Math.max(0, Math.floor(finiteOr(state.nearbyFoodCount, 0))),
-            blockedUntilGatheringExecutor: true
+            blockedUntilGatheringExecutor: state.gatheringEnabled !== true
         };
     }
 
@@ -70,7 +70,7 @@ function planAdventure(state = {}, options = {}) {
         const nearbyFoodCount = Math.max(0, Math.floor(finiteOr(state.nearbyFoodCount, 0)));
         return {
             goal: ADVENTURE_GOALS.GET_FOOD,
-            actionable: false,
+            actionable: state.gatheringEnabled === true && Number(state.nearbyFoodCount) > 0,
             priority: 35,
             reason: nearbyFoodCount
                 ? `Food reserve is below target; ${nearbyFoodCount} mature, safely approachable crop target(s) were found.`
@@ -85,7 +85,7 @@ function planAdventure(state = {}, options = {}) {
         const nearbyWoodCount = Math.max(0, Math.floor(finiteOr(state.nearbyWoodCount, 0)));
         return {
             goal: ADVENTURE_GOALS.GET_WOOD,
-            actionable: false,
+            actionable: state.gatheringEnabled === true && Number(state.nearbyWoodCount) > 0,
             priority: 25,
             reason: nearbyWoodCount
                 ? `Wood reserve is below target; ${nearbyWoodCount} tree candidate(s) with matching leaves and safe adjacent footing were found.`
