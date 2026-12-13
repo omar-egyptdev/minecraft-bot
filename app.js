@@ -874,8 +874,11 @@ function faceEntity(entity) {
 }
 
 function attackEntity(entity, source = 'AUTO') {
-    if (currentMode === 'help' || currentMode === 'adventure') {
-        return { ok: false, message: `Attacking is disabled in ${currentMode === 'adventure' ? 'Adventure' : 'Help'} Mode. Switch to Fight Mode first.` };
+    if (currentMode === 'help') {
+        return { ok: false, message: 'Attacking is disabled in Help Mode. Switch to Fight Mode first.' };
+    }
+    if (currentMode === 'adventure') {
+        return { ok: false, message: 'Attacking is disabled in Adventure Mode. Switch to Fight Mode first.' };
     }
     if (!spawned || !bot.entity || !entity || !entity.position) {
         return { ok: false, message: 'Target is unavailable.' };
@@ -924,8 +927,12 @@ function leftClick() {
 }
 
 function rightClick() {
-    if (currentMode === 'help' || currentMode === 'adventure') {
-        log(`[MODE] Generic held-item activation is disabled in ${currentMode === 'adventure' ? 'Adventure' : 'Help'} Mode.`);
+    if (currentMode === 'help') {
+        log('[MODE] Generic held-item activation is disabled in Help Mode until item-specific handlers are available.');
+        return;
+    }
+    if (currentMode === 'adventure') {
+        log('[MODE] Generic held-item activation is disabled in Adventure Mode.');
         return;
     }
     if (!spawned || !bot.entity || emergencyStopped) return;
@@ -3343,7 +3350,8 @@ function trackMatchAndKills(plain) {
 }
 
 async function throwEnderPearl(targetName = null, source = 'BOT') {
-    if (currentMode === 'help' || currentMode === 'adventure') return { ok: false, message: `Ender pearl use is disabled in ${currentMode === 'adventure' ? 'Adventure' : 'Help'} Mode.` };
+    if (currentMode === 'help') return { ok: false, message: 'Ender pearl use is not enabled in Help Mode yet.' };
+    if (currentMode === 'adventure') return { ok: false, message: 'Ender pearl use is disabled in Adventure Mode.' };
     if (!spawned || !bot.entity || emergencyStopped) return { ok: false, message: 'Bot is not ready.' };
     if (consumingItem) return { ok: false, message: 'Busy using another item.' };
     if (Date.now() - lastPearlAt < 3000) return { ok: false, message: 'Ender pearl is on cooldown.' };
