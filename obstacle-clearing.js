@@ -4,7 +4,7 @@ const NEVER_BREAK = new Set([
     'air', 'cave_air', 'void_air', 'bedrock', 'barrier', 'command_block',
     'chain_command_block', 'repeating_command_block', 'structure_block', 'jigsaw',
     'end_portal_frame', 'end_portal', 'end_gateway', 'nether_portal', 'obsidian',
-    'crying_obsidian', 'spawner', 'chest', 'trapped_chest', 'ender_chest', 'barrel',
+    'crying_obsidian', 'cobblestone', 'spawner', 'hay_block', 'target', 'sponge', 'wet_sponge', 'chest', 'trapped_chest', 'ender_chest', 'barrel',
     'furnace', 'blast_furnace', 'smoker', 'crafting_table', 'anvil', 'chipped_anvil',
     'damaged_anvil', 'enchanting_table', 'beacon', 'hopper', 'dispenser', 'dropper',
     'brewing_stand', 'jukebox', 'note_block'
