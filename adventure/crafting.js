@@ -100,7 +100,7 @@ function planAdventureCrafting(bot) {
 
 
 function isAirBlock(block) {
-    return Boolean(block && (['air', 'cave_air', 'void_air'].includes(block.name) || block.boundingBox === 'empty'));
+    return Boolean(block && ['air', 'cave_air', 'void_air'].includes(block.name));
 }
 
 function findCraftingTablePlacement(bot) {
