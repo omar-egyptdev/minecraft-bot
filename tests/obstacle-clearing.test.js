@@ -54,7 +54,7 @@ test('clears one obstruction with the best tool in inventory and restores the he
 });
 
 test('does not break protected blocks or recognizable player-build materials', () => {
-    for (const name of ['diamond_ore', 'oak_planks', 'stone_bricks', 'glass', 'chest']) {
+    for (const name of ['diamond_ore', 'oak_planks', 'stone_bricks', 'cobblestone', 'hay_block', 'glass', 'chest']) {
         assert.equal(createObstacleClearer(dependencies).handleMovementIntent(makeBot({ blockName: name })), false, name);
     }
 });
