@@ -27,9 +27,8 @@ function finiteOr(value, fallback = null) {
  * Deterministic first-stage Adventure planner.
  *
  * This module deliberately chooses only goals whose actions already have safe,
- * bounded executors in the application. Gathering, mining, crafting and
- * exploration are reported as future progression needs, never dispatched
- * until their executors and verification tests exist.
+ * bounded executors in the application. Resource gathering is dispatched only
+ * when explicitly enabled; mining, crafting and exploration remain future goals.
  */
 function planAdventure(state = {}, options = {}) {
     const config = { ...DEFAULTS, ...options };
@@ -76,7 +75,7 @@ function planAdventure(state = {}, options = {}) {
                 ? `Food reserve is below target; ${nearbyFoodCount} mature, safely approachable crop target(s) were found.`
                 : 'Food reserve is below target; no safe mature crop target is currently visible.',
             nearbyTargets: nearbyFoodCount,
-            blockedUntilGatheringExecutor: true
+            blockedUntilGatheringExecutor: state.gatheringEnabled !== true
         };
     }
 
