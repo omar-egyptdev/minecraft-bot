@@ -53,7 +53,10 @@ function planAdventure(state = {}, options = {}) {
             goal: ADVENTURE_GOALS.GET_FOOD,
             actionable: false,
             priority: 95,
-            reason: 'Hunger is low and no ordinary food is ready in the hotbar.',
+            reason: state.nearbyFoodCount > 0
+                ? `Hunger is low, no ordinary food is ready in the hotbar, and ${Math.floor(state.nearbyFoodCount)} mature crop target(s) are visible.`
+                : 'Hunger is low and no ordinary food is ready in the hotbar; no mature crop target is visible.',
+            nearbyTargets: Math.max(0, Math.floor(finiteOr(state.nearbyFoodCount, 0))),
             blockedUntilGatheringExecutor: true
         };
     }
