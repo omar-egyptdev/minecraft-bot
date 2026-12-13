@@ -40,8 +40,30 @@ test('owner proximity is maintained after urgent survival needs', () => {
     assert.equal(plan.actionable, true);
 });
 
+test('planner requests food gathering when the food reserve is low and reports safe crop targets', () => {
+    const plan = planAdventure({
+        spawned: true, health: 20, food: 18, foodCount: 1,
+        woodCount: 8, nearbyFoodCount: 2
+    });
+    assert.equal(plan.goal, ADVENTURE_GOALS.GET_FOOD);
+    assert.equal(plan.actionable, false);
+    assert.equal(plan.nearbyTargets, 2);
+    assert.match(plan.reason, /mature, safely approachable crop/);
+});
+
+test('planner requests wood when the wood reserve is low and reports confirmed tree targets', () => {
+    const plan = planAdventure({
+        spawned: true, health: 20, food: 20, foodCount: 8,
+        woodCount: 2, nearbyWoodCount: 1
+    });
+    assert.equal(plan.goal, ADVENTURE_GOALS.GET_WOOD);
+    assert.equal(plan.actionable, false);
+    assert.equal(plan.nearbyTargets, 1);
+    assert.match(plan.reason, /matching leaves and safe adjacent footing/);
+});
+
 test('planner observes when no urgent goal is needed', () => {
-    const plan = planAdventure({ spawned: true, health: 20, food: 20, foodCount: 8 });
+    const plan = planAdventure({ spawned: true, health: 20, food: 20, foodCount: 8, woodCount: 8 });
     assert.equal(plan.goal, ADVENTURE_GOALS.OBSERVE);
 });
 
