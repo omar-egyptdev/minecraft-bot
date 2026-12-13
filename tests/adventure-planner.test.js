@@ -31,6 +31,24 @@ test('low hunger without hotbar food requests food gathering but does not execut
     assert.equal(plan.blockedUntilGatheringExecutor, true);
 });
 
+test('opt-in gathering makes visible resource goals actionable', () => {
+    const food = planAdventure({
+        spawned: true, health: 20, food: 18, foodCount: 1,
+        nearbyFoodCount: 2, gatheringEnabled: true
+    });
+    assert.equal(food.goal, ADVENTURE_GOALS.GET_FOOD);
+    assert.equal(food.actionable, true);
+    assert.equal(food.blockedUntilGatheringExecutor, false);
+
+    const wood = planAdventure({
+        spawned: true, health: 20, food: 20, foodCount: 8,
+        woodCount: 1, nearbyWoodCount: 1, gatheringEnabled: true
+    });
+    assert.equal(wood.goal, ADVENTURE_GOALS.GET_WOOD);
+    assert.equal(wood.actionable, true);
+    assert.equal(wood.blockedUntilGatheringExecutor, false);
+});
+
 test('owner proximity is maintained after urgent survival needs', () => {
     const plan = planAdventure({
         spawned: true, health: 20, food: 18, foodCount: 8,
