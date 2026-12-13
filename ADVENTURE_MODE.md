@@ -13,7 +13,7 @@ Adventure Mode is a separate autonomous survival profile. It does not replace He
 ## Configuration
 
 - `ADVENTURE_AUTO_EAT=true` — automatically eat ordinary food from the hotbar when hunger reaches the configured threshold (default: true).
-- `ADVENTURE_FOOD_THRESHOLD=12` — hunger level at or below which Adventure Mode considers eating (range: 4–19).
+- `ADVENTURE_FOOD_THRESHOLD=12` — hunger level at or below which Adventure Mode considers eating (range: 4–19).\n- `ADVENTURE_GATHERING_ENABLED=false` — enables single-block wood/food harvesting only after live navigation has been validated. Keep disabled until tested on MineBerry.
 
 These settings are separate from `HELP_AUTO_EAT` and `HELP_FOOD_THRESHOLD`.
 
