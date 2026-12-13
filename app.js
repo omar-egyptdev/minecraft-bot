@@ -15,6 +15,7 @@ const { uIOhook, UiohookKey } = require('uiohook-napi');
 const { createHelpMode, createInventorySnapshot, recommendEquipment, assessSurvival, MemoryStore, planCrafting, inspectCraftingApproval, recommendToolForBlock, recommendToolForTask, createWorldSnapshot, planInventoryOrganization, previewBlueprint, equipBestItem, isExplicitEquipRequest, recommendHelpEquipment, assessItemUse, executeCrafting, isExplicitCraftRequest, moveCommonFoodToHotbar, isExplicitFoodOrganizationRequest, sortInventorySafely, validateBuildEnvironment, placeBlueprintBatch, MAX_BUILD_PLACEMENTS, validateTransferRequest, executeChestTransfer, validateDisposalRequest, disposeInventoryItem, inspectPotionForUse, useApprovedPotion, findSafePath, isWalkable, ACTIONS } = require('./help');
 const { createAdventureMode, ADVENTURE_GOALS } = require('./adventure/planner');
 const { scanAdventureResources } = require('./adventure/resources');
+const { planResourceApproach, validateAdventureWaypoint } = require('./adventure/navigation');
 
 // ============================================
 // CONFIGURATION (.env)
@@ -130,6 +131,11 @@ let lastAdventurePlanAt = 0;
 let latestAdventurePlan = null;
 let latestAdventureResources = null;
 let lastAdventureResourceScanAt = 0;
+let adventureNavigationPath = null;
+let adventureNavigationPathIndex = 0;
+let adventureNavigationTargetKey = '';
+let adventureNavigationLastPlanAt = 0;
+let adventureNavigationLookKey = '';
 
 let spawned = false;
 let registered = false;
@@ -1063,13 +1069,24 @@ async function autonomousTick() {
             if (latestAdventurePlan.changed) log(`[ADVENTURE] Goal: ${latestAdventurePlan.goal} — ${latestAdventurePlan.reason}`);
         }
         if (latestAdventurePlan?.goal === ADVENTURE_GOALS.EAT && await maybeAdventureEat()) {
+            resetAdventureNavigation();
             stopAutonomousMovement();
             return;
         }
         if (latestAdventurePlan?.goal === ADVENTURE_GOALS.FOLLOW_OWNER && followOwner) {
+            resetAdventureNavigation();
             runFollowOwner();
             return;
         }
+        if (latestAdventurePlan?.goal === ADVENTURE_GOALS.GET_FOOD && latestAdventureResources?.food?.length) {
+            runAdventureNavigation(latestAdventureResources.food);
+            return;
+        }
+        if (latestAdventurePlan?.goal === ADVENTURE_GOALS.GET_WOOD && latestAdventureResources?.wood?.length) {
+            runAdventureNavigation(latestAdventureResources.wood);
+            return;
+        }
+        resetAdventureNavigation();
         stopAutonomousMovement();
         return;
     }
@@ -1151,6 +1168,97 @@ function resetHelpFollowPath() {
     helpFollowGoal = null;
     helpFollowLastPlanAt = 0;
     helpFollowLookKey = '';
+}
+
+function resetAdventureNavigation() {
+    adventureNavigationPath = null;
+    adventureNavigationPathIndex = 0;
+    adventureNavigationTargetKey = '';
+    adventureNavigationLastPlanAt = 0;
+    adventureNavigationLookKey = '';
+}
+
+function runAdventureNavigation(targets) {
+    if (!Array.isArray(targets) || !targets.length || !bot.entity?.position) {
+        resetAdventureNavigation();
+        stopAutonomousMovement();
+        return false;
+    }
+
+    const now = Date.now();
+    const currentTargetStillVisible = adventureNavigationTargetKey &&
+        targets.some(target => target &&
+            `${target.kind}:${target.block}:${target.position?.x}:${target.position?.y}:${target.position?.z}` === adventureNavigationTargetKey);
+    if (adventureNavigationTargetKey && !currentTargetStillVisible) resetAdventureNavigation();
+
+    if (Array.isArray(adventureNavigationPath) &&
+        adventureNavigationPathIndex >= adventureNavigationPath.length) {
+        stopAutonomousMovement();
+        return true;
+    }
+
+    if (!Array.isArray(adventureNavigationPath) || now - adventureNavigationLastPlanAt >= 5000) {
+        const route = planResourceApproach(bot, targets, { maxDistance: 20, maxNodes: 600 });
+        adventureNavigationLastPlanAt = now;
+        adventureNavigationLookKey = '';
+        if (!route.ok) {
+            adventureNavigationPath = [];
+            adventureNavigationPathIndex = 0;
+            adventureNavigationTargetKey = '';
+            stopAutonomousMovement();
+            log(`[ADVENTURE] Resource approach paused: ${route.reason}`);
+            return true;
+        }
+        adventureNavigationPath = route.path;
+        adventureNavigationPathIndex = 0;
+        adventureNavigationTargetKey = route.targetKey;
+        if (route.arrived) {
+            stopAutonomousMovement();
+            log(`[ADVENTURE] Reached a safe work position beside ${route.target.block}.`);
+            return true;
+        }
+    }
+
+    const waypoint = adventureNavigationPath[adventureNavigationPathIndex];
+    if (!waypoint || !validateAdventureWaypoint(bot, waypoint)) {
+        resetAdventureNavigation();
+        stopAutonomousMovement();
+        log('[ADVENTURE] Resource route became unsafe; stopping before replanning.');
+        return true;
+    }
+
+    const VectorClass = bot.entity.position.constructor;
+    const target = new VectorClass(waypoint.x + 0.5, waypoint.y, waypoint.z + 0.5);
+    const horizontalDistance = Math.hypot(
+        bot.entity.position.x - target.x,
+        bot.entity.position.z - target.z
+    );
+    if (horizontalDistance < 0.35 && Math.abs(bot.entity.position.y - target.y) < 0.55) {
+        adventureNavigationPathIndex++;
+        if (adventureNavigationPathIndex >= adventureNavigationPath.length) {
+            stopAutonomousMovement();
+            log('[ADVENTURE] Reached a safe work position beside the resource.');
+            return true;
+        }
+    }
+
+    const next = adventureNavigationPath[adventureNavigationPathIndex];
+    if (!next) {
+        stopAutonomousMovement();
+        return true;
+    }
+    const nextTarget = new VectorClass(next.x + 0.5, next.y, next.z + 0.5);
+    const lookKey = next.x + ',' + next.y + ',' + next.z;
+    if (lookKey !== adventureNavigationLookKey) {
+        adventureNavigationLookKey = lookKey;
+        try {
+            Promise.resolve(bot.lookAt(nextTarget.offset(0, 1.2, 0), true)).catch(() => {});
+        } catch {}
+    }
+    setControl('sprint', false);
+    setControl('jump', next.y > Math.floor(bot.entity.position.y));
+    setControl('forward', true);
+    return true;
 }
 
 function runFollowOwner() {
@@ -1323,6 +1431,7 @@ function switchBotMode(nextMode, source = 'Owner') {
     adventureMode.reset();
     latestAdventurePlan = null;
     latestAdventureResources = null;
+    resetAdventureNavigation();
     lastAdventurePlanAt = 0;
     lastAdventureResourceScanAt = 0;
     if (currentMode === 'help') {
