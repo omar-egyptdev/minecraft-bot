@@ -1516,7 +1516,10 @@ function formatAdventureStatus() {
         : resources?.food?.[0]
             ? `Nearest mature crop: ${resources.food[0].block} at ${resources.food[0].distance} blocks.`
             : '';
-    return `Adventure ${currentMode === 'adventure' ? 'active' : 'inactive'}; goal ${plan.goal}: ${plan.reason} ${resourceSummary} ${nearest}`.trim();
+    const craftingSummary = latestAdventureCraftingPlan?.reason
+        ? `Crafting: ${latestAdventureCraftingPlan.reason}`
+        : '';
+    return `Adventure ${currentMode === 'adventure' ? 'active' : 'inactive'}; goal ${plan.goal}: ${plan.reason} ${resourceSummary} ${nearest} ${craftingSummary}`.trim();
 }
 
 function switchBotMode(nextMode, source = 'Owner') {
