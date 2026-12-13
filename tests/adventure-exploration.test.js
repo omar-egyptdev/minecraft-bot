@@ -1,0 +1,83 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {
+    clampRadius,
+    createExplorationState,
+    startExploration,
+    planExplorationTarget,
+    markExplorationVisited,
+    markExplorationFailed,
+    resetExploration,
+    explorationStatus
+} = require('../adventure/exploration');
+
+class Vector {
+    constructor(x, y, z) { this.x = x; this.y = y; this.z = z; }
+}
+
+function makeBot({ blocked = [] } = {}) {
+    const blockedSet = new Set(blocked.map(point => point.join(',')));
+    return {
+        entity: { position: new Vector(0.5, 1, 0.5) },
+        blockAt(position) {
+            const key = [position.x, position.y, position.z].join(',');
+            if (blockedSet.has(key)) return { name: 'lava', boundingBox: 'empty' };
+            if (position.y === 0) return { name: 'stone', boundingBox: 'block' };
+            return { name: 'air', boundingBox: 'empty' };
+        }
+    };
+}
+
+test('exploration radius is clamped to a light, bounded range', () => {
+    assert.equal(clampRadius(1000), 20);
+    assert.equal(clampRadius(1), 8);
+    assert.equal(clampRadius(undefined), 16);
+});
+
+test('exploration starts from a fixed anchor and plans only safe reachable waypoints', () => {
+    const state = createExplorationState();
+    assert.equal(startExploration(state, { x: 0.5, y: 1, z: 0.5 }, 16), true);
+    const result = planExplorationTarget(makeBot(), state, { maxDistance: 20, maxNodes: 600 });
+    assert.equal(result.ok, true);
+    assert.equal(result.target.kind, 'exploration');
+    assert.ok(Math.hypot(
+        result.target.position.x - state.anchor.x,
+        result.target.position.z - state.anchor.z
+    ) <= 16);
+    assert.ok(result.target.path.every(point =>
+        Math.hypot(point.x - state.anchor.x, point.z - state.anchor.z) <= 16));
+});
+
+test('an active waypoint is reused until it is completed or failed', () => {
+    const state = createExplorationState();
+    startExploration(state, { x: 0, y: 1, z: 0 }, 16);
+    const bot = makeBot();
+    const first = planExplorationTarget(bot, state);
+    const second = planExplorationTarget(bot, state);
+    assert.equal(second.reused, true);
+    assert.equal(second.target.key, first.target.key);
+    markExplorationVisited(state, first.target);
+    assert.equal(state.activeTarget, null);
+    assert.equal(state.visited.length, 1);
+});
+
+test('failed waypoints are not selected again', () => {
+    const state = createExplorationState();
+    startExploration(state, { x: 0, y: 1, z: 0 }, 16);
+    const first = planExplorationTarget(makeBot(), state);
+    markExplorationFailed(state, first.target);
+    assert.equal(state.failed.includes(first.target.key), true);
+    assert.equal(state.activeTarget, null);
+});
+
+test('exploration requires a valid anchor and resets cleanly', () => {
+    const state = createExplorationState();
+    assert.equal(planExplorationTarget(makeBot(), state).ok, false);
+    startExploration(state, { x: 2, y: 1, z: 3 }, 12);
+    assert.equal(explorationStatus(state).active, true);
+    resetExploration(state);
+    assert.equal(explorationStatus(state).active, false);
+    assert.equal(state.visited.length, 0);
+});
