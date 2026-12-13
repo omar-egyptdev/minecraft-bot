@@ -23,6 +23,7 @@ const { createWorldMemory, updateWorldMemory, recordResourceOutcome, worldMemory
 const { createSafeReturnState, startSafeReturnSession, resetSafeReturn, getSafeReturnTrigger, requestSafeReturn, planSafeReturn, markSafeReturnBlocked, markSafeReturnArrived, safeReturnStatus } = require('./adventure/safe-return');
 const { createObstacleClearer, MOVEMENT_CONTROLS } = require('./obstacle-clearing');
 const { enableTransferHandshake } = require('./transfer-handshake');
+const { isConnectionThrottled, getReconnectDelay } = require('./connection-diagnostics');
 
 // ============================================
 // CONFIGURATION (.env)
@@ -262,6 +263,7 @@ let reconnectAttempts = 0;
 let reconnectEnabled = true;
 let reconnectOffReason = '';
 let lastKickReason = '';
+let reconnectNotBefore = 0;
 
 let versionHelpShown = false;
 
@@ -401,11 +403,44 @@ function handleTransfer(data) {
 
     transferTarget = { host, port };
     log(`[BOT] The server asked the client to transfer to ${host}:${port}. Following it.`);
+    // The proxy's public ping can be a placeholder; inspect the actual transfer destination too.
+    checkTransferTargetVersion(host, port);
 
     const current = bot;
     setTimeout(() => {
         try { if (current) current.end('transfer'); } catch {}
     }, 150);
+}
+
+async function checkTransferTargetVersion(host, port) {
+    try {
+        const forkEntry = require.resolve('@wp2508/mineflayer');
+        const protocolEntry = createRequire(forkEntry).resolve('minecraft-protocol');
+        const protocolRequire = createRequire(protocolEntry);
+        const mc = protocolRequire(protocolEntry);
+        const mcData = protocolRequire('minecraft-data');
+        const info = await Promise.race([
+            mc.ping({ host, port }),
+            SLEEP(8000).then(() => { throw new Error('no ping response within 8 seconds'); })
+        ]);
+        const name = String(info && info.version ? info.version.name : 'unknown').replace(/§[0-9a-fk-or]/gi, '');
+        const protocol = info && info.version ? info.version.protocol : undefined;
+        if (protocol === undefined || protocol < 0) {
+            log(`[BOT] Transfer destination ${host}:${port} answered ping with "${name}" (protocol ${protocol}); it does not reveal the backend version.`);
+            return;
+        }
+        const matches = (mcData.versions && mcData.versions.pc ? mcData.versions.pc : [])
+            .filter(entry => entry.version === protocol && entry.releaseType !== 'snapshot')
+            .map(entry => entry.minecraftVersion);
+        log(`[BOT] Transfer destination reports "${name}" (protocol ${protocol}); installed matching versions: ${matches.length ? matches.join(', ') : 'NONE'}.`);
+        if (!matches.length) {
+            log('[BOT] The transfer backend protocol is not present in the installed minecraft-data tables.');
+        } else if (CONFIG.version && !matches.includes(CONFIG.version)) {
+            log(`[WARNING] BOT_VERSION=${CONFIG.version} does not match the transfer backend. Its protocol maps to: ${matches.join(', ')}.`);
+        }
+    } catch (error) {
+        log(`[BOT] Could not inspect transfer destination ${host}:${port}: ${error.message}`);
+    }
 }
 
 function isProtocolReadError(error) {
@@ -545,10 +580,15 @@ function scheduleReconnect() {
 
     // Hosts that sleep when empty tell you to come back in a few seconds.
     const waking = /reconnect in a few seconds|starting|restarting/i.test(lastKickReason);
-    const delay = waking
+    const backoffDelay = waking
         ? CONFIG.reconnectBaseMs * 3
         : Math.min(60000, CONFIG.reconnectBaseMs * 2 ** (reconnectAttempts - 1));
+    const delay = getReconnectDelay(backoffDelay, reconnectNotBefore);
+    const throttleDelay = Math.max(0, reconnectNotBefore - Date.now());
 
+    if (throttleDelay > 0) {
+        log(`[BOT] The server rate-limited connections. Pausing retries for another ${Math.ceil(throttleDelay / 1000)}s.`);
+    }
     log(`[BOT] Reconnecting in ${Math.round(delay / 1000)}s (attempt ${reconnectAttempts}/${CONFIG.maxReconnectAttempts})...`);
     reconnectTimer = setTimeout(() => {
         reconnectTimer = null;
@@ -3979,6 +4019,11 @@ function registerServerEvents() {
         lastKickReason = typeof reason === 'string' ? reason : JSON.stringify(reason);
         log('[BOT] Kicked by server:');
         console.log(typeof reason === 'string' ? reason : JSON.stringify(reason, null, 2));
+        if (isConnectionThrottled(lastKickReason)) {
+            // Respect the host's rate limit instead of hammering it with 5/10/20-second retries.
+            reconnectNotBefore = Math.max(reconnectNotBefore, Date.now() + 60000);
+            log('[BOT] Server connection throttle detected. Automatic retries will pause for at least 60 seconds.');
+        }
         if (/\bban(?:ned)?\b/i.test(lastKickReason)) {
             reconnectEnabled = false;
             reconnectOffReason = 'the server reported a ban';
