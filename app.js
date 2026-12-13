@@ -1073,7 +1073,7 @@ async function autonomousTick() {
                 health: bot.health,
                 food: bot.food,
                 foodCount: inventory.items.filter(item => item.isCommonFood).reduce((total, item) => total + item.count, 0),
-                woodCount: inventory.items.filter(item => /(?:_log|_wood)$/.test(item.name)).reduce((total, item) => total + item.count, 0),
+                woodCount: inventory.items.filter(item => /(?:_log|_wood|_planks)$/.test(item.name)).reduce((total, item) => total + item.count, 0),
                 nearbyFoodCount: latestAdventureResources?.counts?.food || 0,
                 nearbyWoodCount: latestAdventureResources?.counts?.wood || 0,
                 gatheringEnabled: CONFIG.adventureGatheringEnabled,
