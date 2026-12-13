@@ -1,7 +1,7 @@
 'use strict';
 
 const COMMON_FOOD = new Set([
-    'apple', 'baked_potato', 'beetroot', 'bread', 'carrot', 'cooked_beef',
+    'apple', 'baked_potato', 'beetroot', 'bread', 'carrot', 'potato', 'cooked_beef',
     'cooked_chicken', 'cooked_fish', 'cooked_mutton', 'cooked_porkchop',
     'cooked_rabbit', 'cookie', 'melon', 'mushroom_stew', 'pumpkin_pie',
     'rabbit_stew', 'raw_beef', 'raw_chicken', 'raw_fish', 'raw_mutton',
