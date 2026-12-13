@@ -67,10 +67,10 @@ Adventure Mode reuses the existing guarded crafting implementation. It plans one
 - Convert a small amount of gathered logs into matching planks.
 - Make a small stick reserve from planks.
 - Craft a crafting table when the recipe and materials are available.
-- When a crafting table is already placed nearby, craft available wooden, stone, or iron pickaxe/axe/shovel upgrades only when they improve the tool currently held in inventory.
+- When no table is nearby, place the crafted table only in a two-block-high clear space with verified solid support. Then craft available wooden, stone, or iron pickaxe/axe/shovel upgrades only when they improve the tool currently held in inventory.
 - Verify crafted output through inventory counts, then attempt to equip the new tool and verify the equipment slot.
 
-The bot does not place a crafting table automatically in this stage. If it has crafted one but cannot find a nearby placed table, it reports that the table must be placed before tool crafting can continue. It does not consume diamond, emerald, netherite, or other ingredients blocked by the existing crafting safety policy. Only one crafting action runs per cooldown window. Help Mode crafting remains owner-requested and approval-controlled; autonomous crafting is isolated to Adventure Mode.
+Crafting-table placement is bounded to a nearby clear location with a solid supporting block and is verified by checking the resulting world block. If no safe location is found, placement is refused and the table remains in inventory. It does not consume diamond, emerald, netherite, or other ingredients blocked by the existing crafting safety policy. Only one crafting action runs per cooldown window. Help Mode crafting remains owner-requested and approval-controlled; autonomous crafting is isolated to Adventure Mode.
 
 Stage 4 unit tests and CI do not replace live validation on the Powerupstack server. Confirm recipe behavior and equipped-tool changes in a safe test area before relying on it.
 
