@@ -1118,7 +1118,10 @@ async function autonomousTick() {
             await runAdventureCrafting();
             return;
         }
-        if (latestAdventurePlan?.goal === ADVENTURE_GOALS.OBSERVE && CONFIG.adventureExplorationEnabled) {
+        const needsExplorationForResources =
+            (latestAdventurePlan?.goal === ADVENTURE_GOALS.GET_FOOD && !latestAdventureResources?.food?.length) ||
+            (latestAdventurePlan?.goal === ADVENTURE_GOALS.GET_WOOD && !latestAdventureResources?.wood?.length);
+        if ((latestAdventurePlan?.goal === ADVENTURE_GOALS.OBSERVE || needsExplorationForResources) && CONFIG.adventureExplorationEnabled) {
             if (!adventureExploration.anchor) {
                 startExploration(adventureExploration, bot.entity.position, CONFIG.adventureExploreRadius);
             }
