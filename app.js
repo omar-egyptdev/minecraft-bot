@@ -136,6 +136,7 @@ let adventureNavigationPathIndex = 0;
 let adventureNavigationTargetKey = '';
 let adventureNavigationLastPlanAt = 0;
 let adventureNavigationLookKey = '';
+let adventureNavigationBlockedUntil = 0;
 
 let spawned = false;
 let registered = false;
@@ -1176,6 +1177,7 @@ function resetAdventureNavigation() {
     adventureNavigationTargetKey = '';
     adventureNavigationLastPlanAt = 0;
     adventureNavigationLookKey = '';
+    adventureNavigationBlockedUntil = 0;
 }
 
 function runAdventureNavigation(targets) {
@@ -1186,6 +1188,11 @@ function runAdventureNavigation(targets) {
     }
 
     const now = Date.now();
+    if (adventureNavigationBlockedUntil > now) {
+        stopAutonomousMovement();
+        return true;
+    }
+    if (adventureNavigationBlockedUntil && now >= adventureNavigationBlockedUntil) resetAdventureNavigation();
     const currentTargetStillVisible = adventureNavigationTargetKey &&
         targets.some(target => target &&
             `${target.kind}:${target.block}:${target.position?.x}:${target.position?.y}:${target.position?.z}` === adventureNavigationTargetKey);
@@ -1204,7 +1211,8 @@ function runAdventureNavigation(targets) {
         if (!route.ok) {
             adventureNavigationPath = [];
             adventureNavigationPathIndex = 0;
-            adventureNavigationTargetKey = '';
+            adventureNavigationTargetKey = 'blocked';
+            adventureNavigationBlockedUntil = now + 5000;
             stopAutonomousMovement();
             log(`[ADVENTURE] Resource approach paused: ${route.reason}`);
             return true;
@@ -1222,6 +1230,7 @@ function runAdventureNavigation(targets) {
     const waypoint = adventureNavigationPath[adventureNavigationPathIndex];
     if (!waypoint || !validateAdventureWaypoint(bot, waypoint)) {
         resetAdventureNavigation();
+        adventureNavigationBlockedUntil = now + 2000;
         stopAutonomousMovement();
         log('[ADVENTURE] Resource route became unsafe; stopping before replanning.');
         return true;
