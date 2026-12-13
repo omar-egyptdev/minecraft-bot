@@ -68,6 +68,8 @@ function updateWorldMemory(memory, scan, now = Date.now()) {
         });
     }
 
+    pruneWorldMemory(memory, now);
+
     const available = targets => (targets || [])
         .filter(target => {
             const record = memory.records.get(resourceKey(target));
