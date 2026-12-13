@@ -1075,13 +1075,6 @@ async function autonomousTick() {
     if (consumingItem) return;
 
     if (currentMode === 'adventure') {
-        const returnTrigger = getSafeReturnTrigger(adventureSafeReturn, {
-            health: bot.health,
-            emptySlots: adventureEmptyInventorySlots()
-        });
-        if (returnTrigger && requestSafeReturn(adventureSafeReturn, returnTrigger)) {
-            log(`[ADVENTURE] Safe return requested: ${returnTrigger}.`);
-        }
         if (Date.now() - lastAdventureResourceScanAt >= 5000) {
             const resourceScan = scanAdventureResources(bot, { maxDistance: 12, maxTargets: 6 });
             latestAdventureResources = updateWorldMemory(adventureWorldMemory, resourceScan);
@@ -1115,6 +1108,13 @@ async function autonomousTick() {
             });
             lastAdventurePlanAt = Date.now();
             if (latestAdventurePlan.changed) log(`[ADVENTURE] Goal: ${latestAdventurePlan.goal} — ${latestAdventurePlan.reason}`);
+        }
+        const returnTrigger = getSafeReturnTrigger(adventureSafeReturn, {
+            health: bot.health,
+            emptySlots: adventureEmptyInventorySlots()
+        });
+        if (returnTrigger && requestSafeReturn(adventureSafeReturn, returnTrigger)) {
+            log(`[ADVENTURE] Safe return requested: ${returnTrigger}.`);
         }
         if (latestAdventurePlan?.goal === ADVENTURE_GOALS.EAT && await maybeAdventureEat()) {
             resetAdventureNavigation();
