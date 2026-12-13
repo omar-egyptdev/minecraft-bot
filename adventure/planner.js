@@ -17,6 +17,7 @@ const DEFAULTS = Object.freeze({
 });
 
 function finiteOr(value, fallback = null) {
+    if (value === null || value === undefined || value === '') return fallback;
     return Number.isFinite(Number(value)) ? Number(value) : fallback;
 }
 
