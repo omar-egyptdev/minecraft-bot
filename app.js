@@ -1193,10 +1193,10 @@ function runAdventureNavigation(targets) {
         return true;
     }
     if (adventureNavigationBlockedUntil && now >= adventureNavigationBlockedUntil) resetAdventureNavigation();
-    const currentTargetStillVisible = adventureNavigationTargetKey &&
+    const currentTargetStillVisible = adventureNavigationTargetKey && adventureNavigationTargetKey !== 'blocked' &&
         targets.some(target => target &&
             `${target.kind}:${target.block}:${target.position?.x}:${target.position?.y}:${target.position?.z}` === adventureNavigationTargetKey);
-    if (adventureNavigationTargetKey && !currentTargetStillVisible) resetAdventureNavigation();
+    if (adventureNavigationTargetKey && adventureNavigationTargetKey !== 'blocked' && !currentTargetStillVisible) resetAdventureNavigation();
 
     if (Array.isArray(adventureNavigationPath) &&
         adventureNavigationPathIndex >= adventureNavigationPath.length) {
