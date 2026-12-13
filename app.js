@@ -14,6 +14,7 @@ const { createRequire } = require('module');
 const { uIOhook, UiohookKey } = require('uiohook-napi');
 const { createHelpMode, createInventorySnapshot, recommendEquipment, assessSurvival, MemoryStore, planCrafting, inspectCraftingApproval, recommendToolForBlock, recommendToolForTask, createWorldSnapshot, planInventoryOrganization, previewBlueprint, equipBestItem, isExplicitEquipRequest, recommendHelpEquipment, assessItemUse, executeCrafting, isExplicitCraftRequest, moveCommonFoodToHotbar, isExplicitFoodOrganizationRequest, sortInventorySafely, validateBuildEnvironment, placeBlueprintBatch, MAX_BUILD_PLACEMENTS, validateTransferRequest, executeChestTransfer, validateDisposalRequest, disposeInventoryItem, inspectPotionForUse, useApprovedPotion, findSafePath, isWalkable, ACTIONS } = require('./help');
 const { createAdventureMode, ADVENTURE_GOALS } = require('./adventure/planner');
+const { scanAdventureResources } = require('./adventure/resources');
 
 // ============================================
 // CONFIGURATION (.env)
@@ -127,6 +128,8 @@ const helpMemory = new MemoryStore({ filePath: path.join(__dirname, 'memory', 'h
 let currentMode = 'fight'; // Preserve the existing behavior as the startup default.
 let lastAdventurePlanAt = 0;
 let latestAdventurePlan = null;
+let latestAdventureResources = null;
+let lastAdventureResourceScanAt = 0;
 
 let spawned = false;
 let registered = false;
@@ -1033,6 +1036,10 @@ async function autonomousTick() {
     if (consumingItem) return;
 
     if (currentMode === 'adventure') {
+        if (Date.now() - lastAdventureResourceScanAt >= 5000) {
+            latestAdventureResources = scanAdventureResources(bot, { maxDistance: 12, maxTargets: 6 });
+            lastAdventureResourceScanAt = Date.now();
+        }
         if (Date.now() - lastAdventurePlanAt >= 1000) {
             const inventory = createInventorySnapshot(bot);
             const owner = getOwnerPlayer();
@@ -1045,6 +1052,9 @@ async function autonomousTick() {
                 health: bot.health,
                 food: bot.food,
                 foodCount: inventory.items.filter(item => item.isCommonFood).reduce((total, item) => total + item.count, 0),
+                woodCount: inventory.items.filter(item => /(?:_log|_wood)$/.test(item.name)).reduce((total, item) => total + item.count, 0),
+                nearbyFoodCount: latestAdventureResources?.counts?.food || 0,
+                nearbyWoodCount: latestAdventureResources?.counts?.wood || 0,
                 hasHotbarFood: inventory.items.some(item => item.slot >= 36 && item.slot <= 44 && item.isCommonFood),
                 followOwner,
                 ownerDistance
@@ -1282,6 +1292,20 @@ function getGameState() {
     };
 }
 
+function formatAdventureStatus() {
+    const plan = latestAdventurePlan || { goal: 'waiting', reason: 'Adventure Mode has not planned yet.' };
+    const resources = latestAdventureResources;
+    const resourceSummary = resources?.available
+        ? `Nearby scan (${resources.scanRadius} blocks): ${resources.counts.wood} tree(s), ${resources.counts.food} mature crop(s).`
+        : 'Nearby resource scan is not available yet.';
+    const nearest = resources?.wood?.[0]
+        ? `Nearest tree: ${resources.wood[0].block} at ${resources.wood[0].distance} blocks.`
+        : resources?.food?.[0]
+            ? `Nearest mature crop: ${resources.food[0].block} at ${resources.food[0].distance} blocks.`
+            : '';
+    return `Adventure ${currentMode === 'adventure' ? 'active' : 'inactive'}; goal ${plan.goal}: ${plan.reason} ${resourceSummary} ${nearest}`.trim();
+}
+
 function switchBotMode(nextMode, source = 'Owner') {
     const requested = String(nextMode || '').toLowerCase();
     if (!['fight', 'help', 'adventure'].includes(requested)) {
@@ -1298,7 +1322,9 @@ function switchBotMode(nextMode, source = 'Owner') {
     currentMode = requested;
     adventureMode.reset();
     latestAdventurePlan = null;
+    latestAdventureResources = null;
     lastAdventurePlanAt = 0;
+    lastAdventureResourceScanAt = 0;
     if (currentMode === 'help') {
         log(`[MODE] Help Mode enabled by ${source}. Existing owner-directed tasks, permissions, approvals, and safety rules remain active; combat is disabled.`);
     } else if (currentMode === 'adventure') {
@@ -2709,8 +2735,7 @@ function handleOwnerMessage(message) {
         return;
     }
     if (lower === 'adventure status') {
-        const plan = latestAdventurePlan || { goal: 'waiting', reason: 'Adventure Mode has not planned yet.' };
-        sendOwnerMessage(`Adventure ${currentMode === 'adventure' ? 'active' : 'inactive'}; goal ${plan.goal}: ${plan.reason}`);
+        sendOwnerMessage(formatAdventureStatus());
         return;
     }
     if (['stop', 'pause', 'emergency stop', 'halt'].includes(lower)) {
@@ -3001,8 +3026,7 @@ function sendCommand(command) {
     if (normalized === 'mode fight') return switchBotMode('fight', 'Console command');
     if (normalized === 'mode adventure') return switchBotMode('adventure', 'Console command');
     if (normalized === 'adventure status') {
-        const plan = latestAdventurePlan || { goal: 'waiting', reason: 'Adventure Mode has not planned yet.' };
-        log(`[ADVENTURE] Mode: ${currentMode}; goal: ${plan.goal}; ${plan.reason}`);
+        log(`[ADVENTURE] ${formatAdventureStatus()}`);
         return;
     }
     if (normalized === 'control') return enableControlMode();
