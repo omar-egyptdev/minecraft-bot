@@ -80,6 +80,7 @@ async function replantCrop(bot, target, options = {}) {
     }
 
     const previousHeld = bot.heldItem || null;
+    const previousSlot = Number.isInteger(bot.quickBarSlot) ? bot.quickBarSlot : 0;
     try {
         await bot.equip(seed, 'hand');
         const face = vector(bot, { x: 0, y: 1, z: 0 });
@@ -95,7 +96,9 @@ async function replantCrop(bot, target, options = {}) {
         return { attempted: true, verified: false, reason: `Replant failed: ${error.message}` };
     } finally {
         if (previousHeld) {
-            try { await bot.equip(previousHeld, 'hand'); } catch {}
+            try { await bot.equip(previousHeld, 'hand'); } catch { try { bot.setQuickBarSlot(previousSlot); } catch {} }
+        } else {
+            try { bot.setQuickBarSlot(previousSlot); } catch {}
         }
     }
 }
