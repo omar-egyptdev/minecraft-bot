@@ -553,6 +553,37 @@ function createBotInstance() {
         return;
     }
 
+    // Capture the first raw TCP write made in LOGIN state. In the protocol client,
+    // setProtocol() writes the login_start packet immediately after switching to LOGIN.
+    // This records the serialized bytes (including the packet framing) without changing them.
+    const protocolClient = bot && bot._client;
+    if (protocolClient && typeof protocolClient.once === 'function') {
+        protocolClient.once('connect', () => {
+            const socket = protocolClient.socket;
+            if (!socket || typeof socket.write !== 'function' || socket.__mineberryLoginDiag) {
+                log('[DIAG] Raw login packet capture unavailable: protocol socket was not exposed.');
+                return;
+            }
+            socket.__mineberryLoginDiag = true;
+            const originalSocketWrite = socket.write;
+            let capturedLoginStart = false;
+            socket.write = function (chunk, ...args) {
+                if (!capturedLoginStart && protocolClient.state === 'login') {
+                    capturedLoginStart = true;
+                    const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+                    log([
+                        '[DIAG] Raw outbound login_start packet captured.',
+                        `      Destination: ${target.host}:${target.port}`,
+                        `      State: ${protocolClient.state}`,
+                        `      TCP write length: ${bytes.length} bytes`,
+                        `      Hex (exact serialized bytes): ${bytes.toString('hex')}`
+                    ].join('\\n'));
+                }
+                return originalSocketWrite.call(this, chunk, ...args);
+            };
+        });
+    }
+
     trackPackets();
     registerChatEvents();
     registerSpawnEvents();
