@@ -22,7 +22,6 @@ const { createExplorationState, startExploration, planExplorationTarget, markExp
 const { createWorldMemory, updateWorldMemory, recordResourceOutcome, worldMemoryStatus, resetWorldMemory } = require('./adventure/world-memory');
 const { createSafeReturnState, startSafeReturnSession, resetSafeReturn, getSafeReturnTrigger, requestSafeReturn, planSafeReturn, markSafeReturnBlocked, markSafeReturnArrived, safeReturnStatus } = require('./adventure/safe-return');
 const { createObstacleClearer, MOVEMENT_CONTROLS } = require('./obstacle-clearing');
-const { enableTransferHandshake } = require('./transfer-handshake');
 const { isConnectionThrottled, getReconnectDelay } = require('./connection-diagnostics');
 
 // ============================================
@@ -535,23 +534,18 @@ function createBotInstance() {
     const target = transferTarget || { host: CONFIG.host, port: CONFIG.port };
     transferTarget = null; // use a transfer address once; reconnects start from the original address again
     try {
+        // Follow the @wp2508/minecraft-protocol fork's own transfer example:
+        // close the previous client, then make a normal connection to the transfer target.
+        // Its createClient path sends the standard LOGIN handshake (intent 2).
         bot = mineflayer.createBot({
             host: target.host,
             port: target.port,
             username,
             auth: 'offline',
-            version: CONFIG.version,
-            // Defer transfer connections so the required handshake intent can be set before TCP opens.
-            autoConnect: isTransfer ? false : true
+            version: CONFIG.version
         });
-
         if (isTransfer) {
-            if (!bot._client || typeof bot.connect !== 'function') {
-                throw new Error('This Mineflayer build does not expose deferred connection for transfer handshakes');
-            }
-            enableTransferHandshake(bot._client);
-            log('[BOT] Opening transferred connection with Minecraft transfer handshake (intent 3).');
-            bot.connect();
+            log('[BOT] Reconnecting to the transfer destination using the fork-supported normal login flow.');
         }
     } catch (error) {
         if (isUnsupportedVersionError(error)) explainUnsupportedVersion();
@@ -4105,9 +4099,11 @@ function registerServerEvents() {
 
         if (transferTarget) {
             registered = false;
+            // The fork's transfer example waits 500 ms after the old socket closes
+            // so Paper can finish cleaning up the previous login session.
             setTimeout(() => {
                 if (!shuttingDown) createBotInstance();
-            }, 300);
+            }, 500);
             return;
         }
         log('[BOT] Disconnected from the server.');
