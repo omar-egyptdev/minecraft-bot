@@ -553,35 +553,54 @@ function createBotInstance() {
         return;
     }
 
-    // Capture the first raw TCP write made in LOGIN state. In the protocol client,
-    // setProtocol() writes the login_start packet immediately after switching to LOGIN.
-    // This records the serialized bytes (including the packet framing) without changing them.
+    // Capture login_start at the protocol client's packet serializer boundary.
+    // _queueWrite knows the packet name and _writePacketBuffer receives its serialized
+    // packet body synchronously, before the framer adds the outer length prefix.
+    // Login occurs before compression is enabled, so prefixing the body length produces
+    // the exact uncompressed TCP frame without altering the packet sent by the client.
     const protocolClient = bot && bot._client;
-    if (protocolClient && typeof protocolClient.once === 'function') {
-        protocolClient.once('connect', () => {
-            const socket = protocolClient.socket;
-            if (!socket || typeof socket.write !== 'function' || socket.__mineberryLoginDiag) {
-                log('[DIAG] Raw login packet capture unavailable: protocol socket was not exposed.');
-                return;
+    if (protocolClient && typeof protocolClient._queueWrite === 'function' &&
+        typeof protocolClient._writePacketBuffer === 'function') {
+        const originalQueueWrite = protocolClient._queueWrite;
+        const originalWritePacketBuffer = protocolClient._writePacketBuffer;
+        let queuedPacketName = null;
+        let capturedLoginStart = false;
+
+        protocolClient._queueWrite = function (name, params) {
+            const previousName = queuedPacketName;
+            queuedPacketName = name;
+            try {
+                return originalQueueWrite.call(this, name, params);
+            } finally {
+                queuedPacketName = previousName;
             }
-            socket.__mineberryLoginDiag = true;
-            const originalSocketWrite = socket.write;
-            let capturedLoginStart = false;
-            socket.write = function (chunk, ...args) {
-                if (!capturedLoginStart && protocolClient.state === 'login') {
-                    capturedLoginStart = true;
-                    const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-                    log([
-                        '[DIAG] Raw outbound login_start packet captured.',
-                        `      Destination: ${target.host}:${target.port}`,
-                        `      State: ${protocolClient.state}`,
-                        `      TCP write length: ${bytes.length} bytes`,
-                        `      Hex (exact serialized bytes): ${bytes.toString('hex')}`
-                    ].join('\\n'));
+        };
+
+        protocolClient._writePacketBuffer = function (buffer) {
+            if (!capturedLoginStart && queuedPacketName === 'login_start') {
+                capturedLoginStart = true;
+                const body = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer);
+                const prefix = [];
+                let length = body.length;
+                while (length > 0x7f) {
+                    prefix.push((length & 0x7f) | 0x80);
+                    length >>>= 7;
                 }
-                return originalSocketWrite.call(this, chunk, ...args);
-            };
-        });
+                prefix.push(length);
+                const frame = Buffer.concat([Buffer.from(prefix), body]);
+                log([
+                    '[DIAG] Serialized outbound login_start packet captured.',
+                    `      Destination: ${target.host}:${target.port}`,
+                    '      State: login',
+                    `      Packet body length: ${body.length} bytes`,
+                    `      TCP frame length: ${frame.length} bytes`,
+                    `      Hex (length prefix + exact serialized packet): ${frame.toString('hex')}`
+                ].join('\\n'));
+            }
+            return originalWritePacketBuffer.call(this, buffer);
+        };
+    } else {
+        log('[DIAG] Serialized login_start capture unavailable: protocol serializer hooks were not exposed.');
     }
 
     trackPackets();
