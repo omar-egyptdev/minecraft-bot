@@ -2056,12 +2056,12 @@ function switchBotMode(nextMode, source = 'Owner') {
         log('[MODE] Usage: /mode fight, /mode help, or /mode adventure');
         return false;
     }
+    if (requested !== 'world_explorer' && source !== 'the server was empty after the presence check') worldExplorerAutoSuppressed = true;
     if (currentMode === requested) {
         log(`[MODE] Already in ${requested.toUpperCase()} mode.`);
         return true;
     }
     const previousMode = currentMode;
-    if (requested !== 'world_explorer' && source !== 'the server was empty after the presence check') worldExplorerAutoSuppressed = true;
     stopAutonomousMovement();
     if (previousMode === 'world_explorer' && requested !== 'world_explorer') {
         stopWorldExplorer(worldExplorer);
