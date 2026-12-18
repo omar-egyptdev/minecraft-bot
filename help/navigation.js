@@ -188,6 +188,45 @@ function getLookaheadWaypoint(path, index, lookAhead = 2) {
     return selected;
 }
 
+function createNavigationProgressTracker() {
+    return { lastPosition: null, lastProgressAt: 0, recoveryUntil: 0, lastRecoveryAt: 0, recoverySide: 1 };
+}
+
+// Called from the existing autonomous tick; no timer or world scan is added.
+function observeNavigationProgress(tracker, position, now = Date.now()) {
+    if (!tracker || !position || ![position.x, position.y, position.z].every(Number.isFinite)) {
+        return { stuck: false, recovering: false, recovered: false };
+    }
+    if (tracker.recoveryUntil && now < tracker.recoveryUntil) {
+        return { stuck: true, recovering: true, recoverySide: tracker.recoverySide };
+    }
+    if (tracker.recoveryUntil && now >= tracker.recoveryUntil) {
+        tracker.recoveryUntil = 0;
+        tracker.lastPosition = { x: position.x, y: position.y, z: position.z };
+        tracker.lastProgressAt = now;
+        return { stuck: false, recovering: false, recovered: true };
+    }
+    if (!tracker.lastPosition) {
+        tracker.lastPosition = { x: position.x, y: position.y, z: position.z };
+        tracker.lastProgressAt = now;
+        return { stuck: false, recovering: false, recovered: false };
+    }
+    const moved = Math.hypot(position.x - tracker.lastPosition.x, position.z - tracker.lastPosition.z) +
+        Math.abs(position.y - tracker.lastPosition.y) * 0.5;
+    if (moved >= 0.18) {
+        tracker.lastPosition = { x: position.x, y: position.y, z: position.z };
+        tracker.lastProgressAt = now;
+        return { stuck: false, recovering: false, recovered: false };
+    }
+    if (now - tracker.lastProgressAt >= 2500 && now - tracker.lastRecoveryAt >= 3500) {
+        tracker.lastRecoveryAt = now;
+        tracker.recoveryUntil = now + 350;
+        tracker.recoverySide *= -1;
+        return { stuck: true, recovering: true, recoverySide: tracker.recoverySide };
+    }
+    return { stuck: false, recovering: false, recovered: false };
+}
+
 module.exports = {
     MAX_PATH_NODES, MAX_PATH_DISTANCE, isPassable, isSafeFloor,
     isWalkable, findSafePath, getLookaheadWaypoint
