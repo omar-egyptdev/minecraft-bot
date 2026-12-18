@@ -173,6 +173,7 @@ let worldExplorerPresenceInterval = null;
 let worldExplorerConversationBusy = false;
 let pendingWorldExplorerConversation = null;
 let worldExplorerJourneyPlanPending = false;
+let worldExplorerJourneyPlanRequestId = 0;
 let lastWorldExplorerConversationAt = 0;
 let worldExplorerAutoSuppressed = false;
 
@@ -1282,14 +1283,16 @@ function startWorldExplorerJourneyPlan() {
         return;
     }
     worldExplorerJourneyPlanPending = true;
+    const requestId = ++worldExplorerJourneyPlanRequestId;
     const position = bot.entity.position;
     let surroundings = {};
     try { surroundings = createWorldSnapshot(bot, { maxDistance: 12, countPerGroup: 2 }); } catch {}
-    const directions = { east: 0, west: 1, south: 2, north: 3, northeast: 4, southeast: 5, northwest: 6, southwest: 7 };
+    const directions = { east: 0, west: 1, south: 2, north: 3, northeast: 5, southeast: 4, northwest: 7, southwest: 6 };
     callCloudflareAI([
         { role: 'system', content: 'You are planning the first direction of a safe Minecraft exploration journey. Choose exactly one direction from north, northeast, east, southeast, south, southwest, west, northwest. Consider the nearby world snapshot, but do not invent terrain or coordinates. Return only JSON like {"direction":"north"}. The movement system independently validates every route.' },
         { role: 'user', content: 'Current position: ' + Math.floor(position.x) + ', ' + Math.floor(position.y) + ', ' + Math.floor(position.z) + '. Nearby world snapshot: ' + JSON.stringify(surroundings).slice(0, 2200) }
     ], false).then(response => {
+        if (requestId !== worldExplorerJourneyPlanRequestId || currentMode !== 'world_explorer') return;
         const content = typeof response?.content === 'string' ? response.content : '';
         const match = content.match(/\b(north|northeast|east|southeast|south|southwest|west|northwest)\b/i);
         const direction = match ? match[1].toLowerCase() : '';
@@ -1302,7 +1305,7 @@ function startWorldExplorerJourneyPlan() {
     }).catch(error => {
         log('[EXPLORER] Journey planning AI unavailable; using the safe default route order: ' + error.message);
     }).finally(() => {
-        worldExplorerJourneyPlanPending = false;
+        if (requestId === worldExplorerJourneyPlanRequestId) worldExplorerJourneyPlanPending = false;
     });
 }
 
@@ -2015,7 +2018,12 @@ function switchBotMode(nextMode, source = 'Owner') {
     }
     const previousMode = currentMode;
     stopAutonomousMovement();
-    if (previousMode === 'world_explorer' && requested !== 'world_explorer') { stopWorldExplorer(worldExplorer); worldExplorerAutoSuppressed = true; }
+    if (previousMode === 'world_explorer' && requested !== 'world_explorer') {
+        stopWorldExplorer(worldExplorer);
+        worldExplorerAutoSuppressed = true;
+        worldExplorerJourneyPlanRequestId += 1;
+        worldExplorerJourneyPlanPending = false;
+    }
     followOwner = requested === 'adventure' ? CONFIG.autoFollowOwner : false;
     resetHelpFollowPath();
     currentMode = requested;
