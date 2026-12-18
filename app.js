@@ -1368,7 +1368,7 @@ function runWorldExplorerTick() {
         onBlocked: reason => {
             markExplorationFailed(adventureExploration, latestAdventureExplorationTarget);
             recordWorldExplorerFailedWaypoint(worldExplorer, latestAdventureExplorationTarget.position);
-            recordWorldExplorerFailedWaypoint(worldExplorer, latestAdventureExplorationTarget.position);
+            worldExplorerRecoveryCount = 0;
             log('[EXPLORER] Skipping an unsafe waypoint: ' + reason);
             latestAdventureExplorationTarget = null; lastAdventureExplorationPlanAt = Date.now(); resetAdventureNavigation();
         }
