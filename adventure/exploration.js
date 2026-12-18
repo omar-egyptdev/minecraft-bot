@@ -62,7 +62,7 @@ function planExplorationTarget(bot, state, options = {}) {
         : 600;
     const avoided = new Set((Array.isArray(options.avoidPositions) ? options.avoidPositions : [])
         .filter(position => position && [position.x, position.y, position.z].every(Number.isFinite))
-        .map(position => positionKey({ x: Math.floor(position.x), y: Math.floor(position.y), z: Math.floor(position.z) })));
+        .map(position => Math.floor(position.x) + ',' + Math.floor(position.z)));
 
     for (let attempt = 0; attempt < MAX_CANDIDATES; attempt++) {
         const index = state.cursor % MAX_CANDIDATES;
@@ -77,7 +77,7 @@ function planExplorationTarget(bot, state, options = {}) {
         for (const dy of [0, 1, -1, 2, -2]) {
             const position = { x, y: state.anchor.y + dy, z };
             const key = positionKey(position);
-            if (state.visited.includes(key) || state.failed.includes(key) || avoided.has(key)) continue;
+            if (state.visited.includes(key) || state.failed.includes(key) || avoided.has(Math.floor(position.x) + ',' + Math.floor(position.z))) continue;
             try {
                 if (isWalkable(bot, position.x, position.y, position.z)) {
                     candidate = position;
