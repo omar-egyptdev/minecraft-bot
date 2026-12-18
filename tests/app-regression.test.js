@@ -305,3 +305,12 @@ test('World Explorer does not spin on an exhausted survey', () => {
     assert.match(app, /No reachable unexplored waypoint is available nearby/);
     assert.doesNotMatch(app, /plan\.exhausted\) \{ startExploration\(adventureExploration, bot\.entity\.position, 20\)/);
 });
+
+test('controlMode is initialized before World Explorer memory loading can log', () => {
+    const controlModeDeclaration = app.indexOf('let controlMode = false;');
+    const memoryLoadCall = app.indexOf('loadWorldExplorerMemory();');
+    assert.notEqual(controlModeDeclaration, -1);
+    assert.notEqual(memoryLoadCall, -1);
+    assert.ok(controlModeDeclaration < memoryLoadCall,
+        'log() reads controlMode while loading persisted World Explorer memory');
+});

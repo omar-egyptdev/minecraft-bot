@@ -202,6 +202,7 @@ function persistWorldExplorerMemory() {
         log('[EXPLORER] Could not save exploration history: ' + error.message);
     }
 }
+let controlMode = false;
 loadWorldExplorerMemory();
 let worldExplorerPresenceInterval = null;
 let worldExplorerConversationBusy = false;
@@ -220,7 +221,6 @@ let worldExplorerAutoSuppressed = false;
 let spawned = false;
 let registered = false;
 let partyJoined = false;
-let controlMode = false;
 let emergencyStopped = false;
 let followOwner = false;
 let helpFollowPath = null;
