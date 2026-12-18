@@ -269,3 +269,8 @@ test('World Explorer pauses at critical health and waits for meaningful recovery
     assert.match(app, /bot\.health < 10/);
     assert.match(app, /Health recovered\. Resuming the journey/);
 });
+
+
+test('explicitly selecting the already-active normal mode still suppresses auto-exploration', () => {
+    assert.ok(app.indexOf("requested !== 'world_explorer' && source !== 'the server was empty after the presence check'") < app.indexOf('if (currentMode === requested)'));
+});
