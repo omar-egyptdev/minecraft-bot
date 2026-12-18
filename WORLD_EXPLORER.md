@@ -14,7 +14,7 @@ A player already online prevents the initial probe from starting. After the last
 ## What it does
 
 - Uses Cloudflare Workers AI to choose a preferred compass direction from a small nearby-world snapshot.
-- Uses the existing safe local pathfinder to validate and follow every waypoint. AI never supplies movement commands or raw coordinates. The planner tries alternate candidates when one route is blocked instead of abandoning the entire scan.
+- Uses the existing safe local pathfinder to validate and follow every waypoint. AI never supplies movement commands or raw coordinates. The planner tries alternate candidates when one route is blocked and samples the full 20-block survey radius, including an outer ring, rather than concentrating every candidate within 12 blocks.
 - Explores in bounded local legs and chooses a new direction after six reached waypoints.
 - Keeps a bounded rolling history of 64 discoveries and 32 failed locations across journey legs and process restarts for the same configured server, avoiding recently explored horizontal positions even after re-anchoring.
 - Uses the existing stuck-recovery movement routine; after three completed recovery attempts on one waypoint, it abandons and remembers that location instead of looping indefinitely.
