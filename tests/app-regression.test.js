@@ -261,3 +261,11 @@ test('player population changes are reflected in World Explorer status and empty
     assert.match(app, /Everyone has left\. Continuing the journey alone/);
     assert.match(app, /A fresh presence check will begin after the cooldown/);
 });
+
+
+test('World Explorer pauses at critical health and waits for meaningful recovery before moving again', () => {
+    assert.match(app, /bot\.health <= 6/);
+    assert.match(app, /worldExplorerHealthPaused = true/);
+    assert.match(app, /bot\.health < 10/);
+    assert.match(app, /Health recovered\. Resuming the journey/);
+});
