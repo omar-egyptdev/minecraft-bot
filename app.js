@@ -12,7 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const { createRequire } = require('module');
 const { uIOhook, UiohookKey } = require('uiohook-napi');
-const { createHelpMode, createInventorySnapshot, recommendEquipment, assessSurvival, MemoryStore, planCrafting, inspectCraftingApproval, recommendToolForBlock, recommendToolForTask, createWorldSnapshot, planInventoryOrganization, previewBlueprint, equipBestItem, isExplicitEquipRequest, recommendHelpEquipment, assessItemUse, executeCrafting, isExplicitCraftRequest, moveCommonFoodToHotbar, isExplicitFoodOrganizationRequest, sortInventorySafely, validateBuildEnvironment, placeBlueprintBatch, MAX_BUILD_PLACEMENTS, validateTransferRequest, executeChestTransfer, validateDisposalRequest, disposeInventoryItem, inspectPotionForUse, useApprovedPotion, findSafePath, isWalkable, ACTIONS } = require('./help');
+const { createHelpMode, createInventorySnapshot, recommendEquipment, assessSurvival, MemoryStore, planCrafting, inspectCraftingApproval, recommendToolForBlock, recommendToolForTask, createWorldSnapshot, planInventoryOrganization, previewBlueprint, equipBestItem, isExplicitEquipRequest, recommendHelpEquipment, assessItemUse, executeCrafting, isExplicitCraftRequest, moveCommonFoodToHotbar, isExplicitFoodOrganizationRequest, sortInventorySafely, validateBuildEnvironment, placeBlueprintBatch, MAX_BUILD_PLACEMENTS, validateTransferRequest, executeChestTransfer, validateDisposalRequest, disposeInventoryItem, inspectPotionForUse, useApprovedPotion, findSafePath, isWalkable, getLookaheadWaypoint, advanceNavigationPathIndex, getElevationAction, createNavigationProgressTracker, observeNavigationProgress, rememberUnsafeWaypoint, ACTIONS } = require('./help');
 const { createAdventureMode, ADVENTURE_GOALS } = require('./adventure/planner');
 const { scanAdventureResources } = require('./adventure/resources');
 const { planResourceApproach, validateAdventureWaypoint } = require('./adventure/navigation');
@@ -148,6 +148,7 @@ let adventureNavigationTargetKey = '';
 let adventureNavigationLastPlanAt = 0;
 let adventureNavigationLookKey = '';
 let adventureNavigationBlockedUntil = 0;
+const adventureNavigationProgress = createNavigationProgressTracker();
 let adventureGatheringBusy = false;
 let adventureGatheringRetryAt = 0;
 let latestAdventureCraftingPlan = null;
@@ -172,6 +173,8 @@ let helpFollowPathIndex = 0;
 let helpFollowGoal = null;
 let helpFollowLastPlanAt = 0;
 let helpFollowLookKey = '';
+const helpFollowProgress = createNavigationProgressTracker();
+const fightNavigationProgress = createNavigationProgressTracker();
 let partyInterval = null;
 let trackingInterval = null;
 let combatInterval = null;
@@ -1333,12 +1336,14 @@ async function autonomousTick() {
     }
 
     if (!CONFIG.autoCombat) {
+        Object.assign(fightNavigationProgress, createNavigationProgressTracker());
         idleBehaviour();
         return;
     }
 
     const choice = pickCombatTarget();
     if (!choice) {
+        Object.assign(fightNavigationProgress, createNavigationProgressTracker());
         idleBehaviour();
         return;
     }
@@ -1355,6 +1360,7 @@ async function autonomousTick() {
 
     // Do not chase endlessly across the map (revenge targets get a much longer leash).
     if (distance > maxChase) {
+        Object.assign(fightNavigationProgress, createNavigationProgressTracker());
         stopAutonomousMovement();
         return;
     }
@@ -1367,6 +1373,7 @@ async function autonomousTick() {
     faceEntity(target);
 
     if (distance <= CONFIG.attackRange) {
+        Object.assign(fightNavigationProgress, createNavigationProgressTracker());
         setControl('forward', distance > 2.4);   // stay glued to the target
         setControl('sprint', false);
         setControl('jump', false);
@@ -1374,6 +1381,21 @@ async function autonomousTick() {
         // 1.8.9 has no attack cooldown; ~500 ms matches the damage-immunity window.
         if (Date.now() - lastAttackAt >= CONFIG.attackIntervalMs + Math.random() * 60) attackEntity(target, 'AUTO');
     } else {
+        const progress = observeNavigationProgress(fightNavigationProgress, bot.entity.position, Date.now());
+        if (progress.recovering) {
+            setControl('forward', false);
+            setControl('back', true);
+            setControl('left', progress.recoverySide < 0);
+            setControl('right', progress.recoverySide > 0);
+            setControl('jump', true);
+            setControl('sprint', false);
+            return;
+        }
+        if (progress.recovered) {
+            setControl('back', false);
+            setControl('left', false);
+            setControl('right', false);
+        }
         setControl('left', false);
         setControl('right', false);
         setControl('forward', true);
@@ -1390,6 +1412,7 @@ function resetHelpFollowPath() {
     helpFollowGoal = null;
     helpFollowLastPlanAt = 0;
     helpFollowLookKey = '';
+    Object.assign(helpFollowProgress, createNavigationProgressTracker());
 }
 
 function resetAdventureNavigation() {
@@ -1399,6 +1422,7 @@ function resetAdventureNavigation() {
     adventureNavigationLastPlanAt = 0;
     adventureNavigationLookKey = '';
     adventureNavigationBlockedUntil = 0;
+    Object.assign(adventureNavigationProgress, createNavigationProgressTracker());
 }
 
 async function runAdventureCrafting() {
@@ -1482,6 +1506,21 @@ function runAdventureNavigation(targets, options = {}) {
     }
 
     const now = Date.now();
+    const progress = observeNavigationProgress(adventureNavigationProgress, bot.entity.position, now);
+    if (progress.recovering) {
+        setControl('forward', false);
+        setControl('back', true);
+        setControl('left', progress.recoverySide < 0);
+        setControl('right', progress.recoverySide > 0);
+        setControl('jump', true);
+        setControl('sprint', false);
+        return true;
+    }
+    if (progress.recovered) {
+        stopAutonomousMovement();
+        resetAdventureNavigation();
+        return true;
+    }
     if (adventureNavigationBlockedUntil > now) {
         stopAutonomousMovement();
         return true;
@@ -1542,6 +1581,7 @@ function runAdventureNavigation(targets, options = {}) {
     const waypoint = adventureNavigationPath[adventureNavigationPathIndex];
     if (!waypoint || !validateAdventureWaypoint(bot, waypoint) ||
         (options.anchor && Math.hypot(waypoint.x - options.anchor.x, waypoint.z - options.anchor.z) > options.radius)) {
+        if (waypoint && !validateAdventureWaypoint(bot, waypoint)) rememberUnsafeWaypoint(waypoint.x, waypoint.y, waypoint.z);
         if (typeof options.onBlocked === 'function') options.onBlocked('A waypoint became unsafe or crossed the exploration boundary.');
         resetAdventureNavigation();
         adventureNavigationBlockedUntil = now + 2000;
@@ -1551,22 +1591,17 @@ function runAdventureNavigation(targets, options = {}) {
     }
 
     const VectorClass = bot.entity.position.constructor;
-    const target = new VectorClass(waypoint.x + 0.5, waypoint.y, waypoint.z + 0.5);
-    const horizontalDistance = Math.hypot(
-        bot.entity.position.x - target.x,
-        bot.entity.position.z - target.z
+    adventureNavigationPathIndex = advanceNavigationPathIndex(
+        adventureNavigationPath, adventureNavigationPathIndex, bot.entity.position
     );
-    if (horizontalDistance < 0.35 && Math.abs(bot.entity.position.y - target.y) < 0.55) {
-        adventureNavigationPathIndex++;
-        if (adventureNavigationPathIndex >= adventureNavigationPath.length) {
-            stopAutonomousMovement();
-            if (typeof options.onArrive === 'function') options.onArrive();
-            else log('[ADVENTURE] Reached a safe work position beside the resource.');
-            return true;
-        }
+    if (adventureNavigationPathIndex >= adventureNavigationPath.length) {
+        stopAutonomousMovement();
+        if (typeof options.onArrive === 'function') options.onArrive();
+        else log('[ADVENTURE] Reached a safe work position beside the resource.');
+        return true;
     }
 
-    const next = adventureNavigationPath[adventureNavigationPathIndex];
+    const next = getLookaheadWaypoint(adventureNavigationPath, adventureNavigationPathIndex, 2);
     if (!next) {
         stopAutonomousMovement();
         return true;
@@ -1580,7 +1615,7 @@ function runAdventureNavigation(targets, options = {}) {
         } catch {}
     }
     setControl('sprint', false);
-    setControl('jump', next.y > Math.floor(bot.entity.position.y));
+    setControl('jump', getElevationAction(bot.entity.position.y, next.y) === 'jump');
     setControl('forward', true);
     return true;
 }
@@ -1653,6 +1688,21 @@ function runFollowOwner() {
 
     if (currentMode === 'help' || currentMode === 'adventure') {
         const now = Date.now();
+        const progress = observeNavigationProgress(helpFollowProgress, bot.entity.position, now);
+        if (progress.recovering) {
+            setControl('forward', false);
+            setControl('back', true);
+            setControl('left', progress.recoverySide < 0);
+            setControl('right', progress.recoverySide > 0);
+            setControl('jump', true);
+            setControl('sprint', false);
+            return;
+        }
+        if (progress.recovered) {
+            stopAutonomousMovement();
+            resetHelpFollowPath();
+            return;
+        }
         const goalMoved = !helpFollowGoal ||
             Math.hypot(owner.entity.position.x - helpFollowGoal.x, owner.entity.position.z - helpFollowGoal.z) > 2;
         const pathFinished = !Array.isArray(helpFollowPath) || helpFollowPathIndex >= helpFollowPath.length;
@@ -1676,25 +1726,21 @@ function runFollowOwner() {
 
         const waypoint = helpFollowPath[helpFollowPathIndex];
         if (!isWalkable(bot, waypoint.x, waypoint.y, waypoint.z)) {
+            rememberUnsafeWaypoint(waypoint.x, waypoint.y, waypoint.z);
             resetHelpFollowPath();
             stopAutonomousMovement();
             return;
         }
         const VectorClass = bot.entity.position.constructor;
-        const target = new VectorClass(waypoint.x + 0.5, waypoint.y, waypoint.z + 0.5);
-        const horizontalDistance = Math.hypot(
-            bot.entity.position.x - target.x,
-            bot.entity.position.z - target.z
+            helpFollowPathIndex = advanceNavigationPathIndex(
+            helpFollowPath, helpFollowPathIndex, bot.entity.position
         );
-        if (horizontalDistance < 0.35 && Math.abs(bot.entity.position.y - target.y) < 0.55) {
-            helpFollowPathIndex++;
-            if (helpFollowPathIndex >= helpFollowPath.length) {
-                stopAutonomousMovement();
-                return;
-            }
+        if (helpFollowPathIndex >= helpFollowPath.length) {
+            stopAutonomousMovement();
+            return;
         }
 
-        const next = helpFollowPath[helpFollowPathIndex];
+        const next = getLookaheadWaypoint(helpFollowPath, helpFollowPathIndex, 2);
         if (!next) {
             stopAutonomousMovement();
             return;
@@ -1708,7 +1754,7 @@ function runFollowOwner() {
             } catch {}
         }
         setControl('sprint', false);
-        setControl('jump', next.y > Math.floor(bot.entity.position.y));
+        setControl('jump', getElevationAction(bot.entity.position.y, next.y) === 'jump');
         setControl('forward', true);
         return;
     }
