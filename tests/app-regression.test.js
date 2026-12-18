@@ -33,7 +33,7 @@ test('both console and owner chat can switch modes', () => {
 });
 
 test('Adventure Mode is isolated from Fight Mode and keeps Help Mode separate', () => {
-    assert.match(app, /\['fight', 'help', 'adventure'\]/);
+    assert.match(app, /\['fight', 'help', 'adventure', 'world_explorer'\]/);
     assert.match(app, /normalized === 'mode adventure'.*switchBotMode\('adventure'/);
     assert.match(app, /lower === 'mode adventure'[\s\S]*?switchBotMode\('adventure'/);
     assert.match(app, /if \(currentMode === 'adventure'\) \{[\s\S]{0,2400}ADVENTURE_GOALS/);
@@ -198,4 +198,28 @@ test('Adventure Mode integrates guarded autonomous crafting without changing Hel
 test('Adventure status reports the current crafting step or blocker', () => {
     assert.match(app, /const craftingSummary = latestAdventureCraftingPlan\?\.reason/);
     assert.match(app, /Crafting: \$\{latestAdventureCraftingPlan\.reason\}/);
+});
+
+test('World Explorer only auto-starts after an empty-server question and grace period', () => {
+    assert.match(app, /function worldExplorerPresenceTick\(\)/);
+    assert.match(app, /Is anyone here\? If nobody is around/);
+    assert.match(app, /tickPresence\(worldExplorer, worldExplorerOnlinePlayers\(\), Date\.now\(\)\)/);
+    assert.match(app, /switchBotMode\('world_explorer', 'the server was empty after the presence check'\)/);
+    assert.match(app, /worldExplorer\.nextProbeAt = Date\.now\(\) \+ 8000/);
+    assert.match(app, /worldExplorerAutoSuppressed/);
+});
+
+test('players joining during the probe cancel auto-exploration; joins during a journey start conversation', () => {
+    assert.match(app, /bot\.on\('playerJoined'/);
+    assert.match(app, /worldExplorerPlayerJoined\(worldExplorer, Date\.now\(\)\)/);
+    assert.match(app, /runWorldExplorerConversation\(name, '', 'join'\)/);
+    assert.match(app, /if \(currentMode === 'world_explorer'\) runWorldExplorerConversation\(sender, message, 'chat'\)/);
+});
+
+test('World Explorer keeps safe navigation running independently of player conversation and never enters combat', () => {
+    assert.match(app, /function runWorldExplorerTick\(\)/);
+    assert.match(app, /runAdventureNavigation\(\[latestAdventureExplorationTarget\]/);
+    assert.match(app, /recordWorldExplorerWaypoint\(worldExplorer\)/);
+    assert.match(app, /currentMode === 'adventure' \|\| currentMode === 'world_explorer'/);
+    assert.match(app, /currentMode === 'adventure' \|\| currentMode === 'world_explorer' \|\| !AI_ENABLED/);
 });
