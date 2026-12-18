@@ -91,3 +91,17 @@ test('lookahead skips points only along a straight level segment', () => {
     const stepped = [{ x: 1, y: 1, z: 0 }, { x: 2, y: 2, z: 0 }];
     assert.equal(getLookaheadWaypoint(stepped, 0, 2), stepped[0]);
 });
+
+
+test('progress tracker triggers a short recovery only after sustained lack of movement', () => {
+    const { createNavigationProgressTracker, observeNavigationProgress } = require('../help/navigation');
+    const tracker = createNavigationProgressTracker();
+    const position = { x: 0, y: 1, z: 0 };
+    assert.equal(observeNavigationProgress(tracker, position, 1000).stuck, false);
+    assert.equal(observeNavigationProgress(tracker, position, 3400).stuck, false);
+    const recovery = observeNavigationProgress(tracker, position, 3600);
+    assert.equal(recovery.recovering, true);
+    assert.equal(recovery.recoverySide, -1);
+    assert.equal(observeNavigationProgress(tracker, position, 3800).recovering, true);
+    assert.equal(observeNavigationProgress(tracker, position, 4000).recovered, true);
+});
