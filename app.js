@@ -174,6 +174,7 @@ let helpFollowGoal = null;
 let helpFollowLastPlanAt = 0;
 let helpFollowLookKey = '';
 const helpFollowProgress = createNavigationProgressTracker();
+const fightNavigationProgress = createNavigationProgressTracker();
 let partyInterval = null;
 let trackingInterval = null;
 let combatInterval = null;
@@ -1369,6 +1370,7 @@ async function autonomousTick() {
     faceEntity(target);
 
     if (distance <= CONFIG.attackRange) {
+        Object.assign(fightNavigationProgress, createNavigationProgressTracker());
         setControl('forward', distance > 2.4);   // stay glued to the target
         setControl('sprint', false);
         setControl('jump', false);
@@ -1376,6 +1378,21 @@ async function autonomousTick() {
         // 1.8.9 has no attack cooldown; ~500 ms matches the damage-immunity window.
         if (Date.now() - lastAttackAt >= CONFIG.attackIntervalMs + Math.random() * 60) attackEntity(target, 'AUTO');
     } else {
+        const progress = observeNavigationProgress(fightNavigationProgress, bot.entity.position, Date.now());
+        if (progress.recovering) {
+            setControl('forward', false);
+            setControl('back', true);
+            setControl('left', progress.recoverySide < 0);
+            setControl('right', progress.recoverySide > 0);
+            setControl('jump', true);
+            setControl('sprint', false);
+            return;
+        }
+        if (progress.recovered) {
+            setControl('back', false);
+            setControl('left', false);
+            setControl('right', false);
+        }
         setControl('left', false);
         setControl('right', false);
         setControl('forward', true);
@@ -1744,7 +1761,7 @@ function runFollowOwner() {
             } catch {}
         }
         setControl('sprint', false);
-        setControl('jump', next.y > Math.floor(bot.entity.position.y));
+        setControl('jump', getElevationAction(bot.entity.position.y, next.y) === 'jump');
         setControl('forward', true);
         return;
     }
