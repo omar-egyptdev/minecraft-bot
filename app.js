@@ -12,7 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const { createRequire } = require('module');
 const { uIOhook, UiohookKey } = require('uiohook-napi');
-const { createHelpMode, createInventorySnapshot, recommendEquipment, assessSurvival, MemoryStore, planCrafting, inspectCraftingApproval, recommendToolForBlock, recommendToolForTask, createWorldSnapshot, planInventoryOrganization, previewBlueprint, equipBestItem, isExplicitEquipRequest, recommendHelpEquipment, assessItemUse, executeCrafting, isExplicitCraftRequest, moveCommonFoodToHotbar, isExplicitFoodOrganizationRequest, sortInventorySafely, validateBuildEnvironment, placeBlueprintBatch, MAX_BUILD_PLACEMENTS, validateTransferRequest, executeChestTransfer, validateDisposalRequest, disposeInventoryItem, inspectPotionForUse, useApprovedPotion, findSafePath, isWalkable, getLookaheadWaypoint, createNavigationProgressTracker, observeNavigationProgress, ACTIONS } = require('./help');
+const { createHelpMode, createInventorySnapshot, recommendEquipment, assessSurvival, MemoryStore, planCrafting, inspectCraftingApproval, recommendToolForBlock, recommendToolForTask, createWorldSnapshot, planInventoryOrganization, previewBlueprint, equipBestItem, isExplicitEquipRequest, recommendHelpEquipment, assessItemUse, executeCrafting, isExplicitCraftRequest, moveCommonFoodToHotbar, isExplicitFoodOrganizationRequest, sortInventorySafely, validateBuildEnvironment, placeBlueprintBatch, MAX_BUILD_PLACEMENTS, validateTransferRequest, executeChestTransfer, validateDisposalRequest, disposeInventoryItem, inspectPotionForUse, useApprovedPotion, findSafePath, isWalkable, getLookaheadWaypoint, createNavigationProgressTracker, observeNavigationProgress, rememberUnsafeWaypoint, ACTIONS } = require('./help');
 const { createAdventureMode, ADVENTURE_GOALS } = require('./adventure/planner');
 const { scanAdventureResources } = require('./adventure/resources');
 const { planResourceApproach, validateAdventureWaypoint } = require('./adventure/navigation');
@@ -1561,6 +1561,7 @@ function runAdventureNavigation(targets, options = {}) {
     const waypoint = adventureNavigationPath[adventureNavigationPathIndex];
     if (!waypoint || !validateAdventureWaypoint(bot, waypoint) ||
         (options.anchor && Math.hypot(waypoint.x - options.anchor.x, waypoint.z - options.anchor.z) > options.radius)) {
+        if (waypoint && !validateAdventureWaypoint(bot, waypoint)) rememberUnsafeWaypoint(waypoint.x, waypoint.y, waypoint.z);
         if (typeof options.onBlocked === 'function') options.onBlocked('A waypoint became unsafe or crossed the exploration boundary.');
         resetAdventureNavigation();
         adventureNavigationBlockedUntil = now + 2000;
@@ -1710,6 +1711,7 @@ function runFollowOwner() {
 
         const waypoint = helpFollowPath[helpFollowPathIndex];
         if (!isWalkable(bot, waypoint.x, waypoint.y, waypoint.z)) {
+            rememberUnsafeWaypoint(waypoint.x, waypoint.y, waypoint.z);
             resetHelpFollowPath();
             stopAutonomousMovement();
             return;
