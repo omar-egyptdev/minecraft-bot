@@ -99,6 +99,25 @@ test('recent waypoints from earlier journey legs are excluded at every elevation
     assert.notEqual(result.target.position.x + ',' + result.target.position.z, '6,0');
 });
 
+test('the survey uses its full configured radius instead of stopping at twelve blocks', () => {
+    const state = createExplorationState();
+    startExploration(state, { x: 0.5, y: 1, z: 0.5 }, 20);
+    const nearbyOffsets = [
+        [6, 0], [-6, 0], [0, 6], [0, -6],
+        [8, 8], [8, -8], [-8, 8], [-8, -8],
+        [3, 0], [-3, 0], [0, 3], [0, -3],
+        [12, 0], [-12, 0], [0, 12], [0, -12]
+    ];
+    const result = planExplorationTarget(makeBot(), state, {
+        maxDistance: 20,
+        maxNodes: 600,
+        avoidPositions: nearbyOffsets.map(([x, z]) => ({ x, y: 1, z }))
+    });
+    assert.equal(result.ok, true);
+    assert.ok(Math.hypot(result.target.position.x, result.target.position.z) > 12);
+    assert.ok(Math.hypot(result.target.position.x, result.target.position.z) <= 20);
+});
+
 test('an unreachable candidate does not prevent trying later safe candidates', () => {
     const state = createExplorationState();
     startExploration(state, { x: 0.5, y: 1, z: 0.5 }, 16);
