@@ -1312,7 +1312,7 @@ async function runWorldExplorerConversation(sender, message = '', kind = 'chat')
         const context = (position ? 'My current coordinates are approximately ' + Math.floor(position.x) + ', ' + Math.floor(position.y) + ', ' + Math.floor(position.z) + '. ' : '') + movementContext;
         // Status questions must use observed navigation state, not an AI guess.
         // This prevents false claims such as "I'm exploring a cave" while stationary.
-        if (kind === 'chat' && /\\b(stuck|cant move|cannot move|no\\s+(?:safe\\s+)?waypoints?|not moving|are you moving)\\b/i.test(String(message))) {
+        if (kind === 'chat' && /\b(stuck|cant move|cannot move|no\s+(?:safe\s+)?waypoints?|not moving|are you moving)\b/i.test(String(message))) {
             sendWorldExplorerChat(latestAdventureExplorationTarget
                 ? 'I have a safe waypoint selected and am following its validated route.'
                 : 'You are right: I am waiting for a safe route, so I am not moving yet.');
