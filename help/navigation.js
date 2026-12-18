@@ -232,8 +232,16 @@ function advanceNavigationPathIndex(path, index, position, radius = 0.8, vertica
     const safeVerticalTolerance = Number.isFinite(verticalTolerance) ? Math.max(0, Math.min(1.5, verticalTolerance)) : 0.55;
     while (nextIndex < path.length) {
         const waypoint = path[nextIndex];
+        let waypointRadius = safeRadius;
+        if (nextIndex > 0 && nextIndex < path.length - 1) {
+            const previous = path[nextIndex - 1];
+            const following = path[nextIndex + 1];
+            const previousDirection = [Math.sign(waypoint.x - previous.x), Math.sign(waypoint.z - previous.z), Math.sign(waypoint.y - previous.y)];
+            const nextDirection = [Math.sign(following.x - waypoint.x), Math.sign(following.z - waypoint.z), Math.sign(following.y - waypoint.y)];
+            if (previousDirection.some((value, axis) => value !== nextDirection[axis])) waypointRadius = Math.min(waypointRadius, 0.45);
+        }
         const horizontalDistance = Math.hypot(position.x - (waypoint.x + 0.5), position.z - (waypoint.z + 0.5));
-        if (horizontalDistance >= safeRadius || Math.abs(position.y - waypoint.y) >= safeVerticalTolerance) break;
+        if (horizontalDistance >= waypointRadius || Math.abs(position.y - waypoint.y) >= safeVerticalTolerance) break;
         nextIndex++;
     }
     return nextIndex;
