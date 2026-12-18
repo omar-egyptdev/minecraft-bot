@@ -1588,7 +1588,6 @@ function runAdventureNavigation(targets, options = {}) {
     }
 
     const VectorClass = bot.entity.position.constructor;
-    const target = new VectorClass(waypoint.x + 0.5, waypoint.y, waypoint.z + 0.5);
     adventureNavigationPathIndex = advanceNavigationPathIndex(
         adventureNavigationPath, adventureNavigationPathIndex, bot.entity.position
     );
@@ -1730,8 +1729,7 @@ function runFollowOwner() {
             return;
         }
         const VectorClass = bot.entity.position.constructor;
-        const target = new VectorClass(waypoint.x + 0.5, waypoint.y, waypoint.z + 0.5);
-        helpFollowPathIndex = advanceNavigationPathIndex(
+            helpFollowPathIndex = advanceNavigationPathIndex(
             helpFollowPath, helpFollowPathIndex, bot.entity.position
         );
         if (helpFollowPathIndex >= helpFollowPath.length) {
