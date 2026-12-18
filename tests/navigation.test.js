@@ -95,9 +95,11 @@ test('lookahead skips points only along a straight level segment', () => {
 
 test('lookahead steering advances past intermediate waypoints without overshooting the route', () => {
     const path = [{ x: 1, y: 1, z: 0 }, { x: 2, y: 1, z: 0 }, { x: 3, y: 1, z: 0 }];
-    assert.equal(advanceNavigationPathIndex(path, 0, { x: 1.8, y: 1, z: 0.5 }), 1);
+    assert.equal(advanceNavigationPathIndex(path, 0, { x: 1.8, y: 1, z: 0.5 }), 2);
     assert.equal(advanceNavigationPathIndex(path, 1, { x: 2.4, y: 1, z: 0.5 }), 2);
     assert.equal(advanceNavigationPathIndex(path, 2, { x: 4.0, y: 1, z: 0.5 }), 3);
+    const corner = [{ x: 1, y: 1, z: 0 }, { x: 2, y: 1, z: 0 }, { x: 2, y: 1, z: 1 }];
+    assert.equal(advanceNavigationPathIndex(corner, 1, { x: 2.0, y: 1, z: 0.8 }), 1);
 });
 
 test('progress tracker triggers a short recovery only after sustained lack of movement', () => {
