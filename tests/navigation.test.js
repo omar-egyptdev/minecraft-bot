@@ -8,12 +8,13 @@ class Vector {
     constructor(x, y, z) { this.x = x; this.y = y; this.z = z; }
 }
 
-function makeBot({ blocked = [], hazards = [], unknown = [] } = {}) {
+function makeBot({ blocked = [], hazards = [], plants = [], unknown = [] } = {}) {
     const set = (values, name, boundingBox) => new Map(values.map(([x, y, z]) =>
         [[x, y, z].join(','), { name, boundingBox }]));
     const blocks = new Map([
         ...set(blocked, 'stone', 'block'),
-        ...set(hazards, 'water', 'empty')
+        ...set(hazards, 'water', 'empty'),
+        ...plants.flatMap(({ name, positions }) => [...set(positions, name, 'empty')])
     ]);
     const unknownStates = new Set(unknown.map(([x, y, z]) => [x, y, z].join(',')));
     return {
@@ -40,6 +41,18 @@ test('safe path finder routes around a solid obstacle instead of walking through
     const result = findSafePath(bot, { x: 4.5, y: 1, z: 0.5 });
     assert.equal(result.ok, true);
     assert.ok(result.path.some(node => node.z !== 0));
+});
+
+test('safe path finder walks through non-solid grass and plants', () => {
+    const bot = makeBot({ plants: [
+        { name: 'short_grass', positions: [[1, 1, 0]] },
+        { name: 'tall_grass', positions: [[2, 1, 0], [2, 2, 0]] },
+        { name: 'fern', positions: [[3, 1, 0]] }
+    ] });
+    const result = findSafePath(bot, { x: 4.5, y: 1, z: 0.5 });
+    assert.equal(result.ok, true);
+    assert.deepEqual(result.path.map(node => node.x), [1, 2, 3, 4]);
+    assert.ok(result.path.every(node => node.z === 0));
 });
 
 test('safe path finder supports precise adjacent work-position destinations', () => {
