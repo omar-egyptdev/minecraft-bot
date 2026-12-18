@@ -172,6 +172,7 @@ const worldExplorer = createWorldExplorerState();
 let worldExplorerPresenceInterval = null;
 let worldExplorerConversationBusy = false;
 let pendingWorldExplorerConversation = null;
+let lastWorldExplorerConversationAt = 0;
 let worldExplorerAutoSuppressed = false;
 
 let spawned = false;
@@ -1226,16 +1227,31 @@ function worldExplorerPresenceTick() {
 
 function sendWorldExplorerChat(message) {
     const clean = String(message || '').replace(/[\r\n]+/g, ' ').replace(/[*_`#~]/g, '').replace(/[^\x20-\x7E]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 95);
-    if (!clean || !spawned || !bot?.player || currentMode !== 'world_explorer') return false;
+    if (!clean || clean.startsWith('/') || !spawned || !bot?.player || currentMode !== 'world_explorer') return false;
     try { bot.chat(clean); return true; } catch (error) { log('[EXPLORER] Chat send failed: ' + error.message); return false; }
 }
 
 async function runWorldExplorerConversation(sender, message = '', kind = 'chat') {
     if (currentMode !== 'world_explorer' || !spawned || emergencyStopped || !sender) return;
     if (worldExplorerConversationBusy) { pendingWorldExplorerConversation = { sender, message, kind }; return; }
+    const cooldown = 3000 - (Date.now() - lastWorldExplorerConversationAt);
+    if (cooldown > 0) {
+        pendingWorldExplorerConversation = { sender, message, kind };
+        setTimeout(() => {
+            if (pendingWorldExplorerConversation && !worldExplorerConversationBusy && currentMode === 'world_explorer') {
+                const pending = pendingWorldExplorerConversation; pendingWorldExplorerConversation = null;
+                runWorldExplorerConversation(pending.sender, pending.message, pending.kind);
+            }
+        }, cooldown);
+        return;
+    }
     worldExplorerConversationBusy = true;
+    lastWorldExplorerConversationAt = Date.now();
     try {
-        if (!AI_ENABLED) { if (kind === 'join') sendWorldExplorerChat('Hey ' + sender + '! I am exploring nearby. What is up?'); return; }
+        if (!AI_ENABLED) {
+            sendWorldExplorerChat(kind === 'join' ? 'Hey ' + sender + '! I am exploring nearby. What is up?' : 'I am out exploring right now. What are you up to?');
+            return;
+        }
         const position = bot.entity?.position;
         const context = position ? 'My current coordinates are approximately ' + Math.floor(position.x) + ', ' + Math.floor(position.y) + ', ' + Math.floor(position.z) + '.' : '';
         const prompt = kind === 'join'
@@ -1249,12 +1265,12 @@ async function runWorldExplorerConversation(sender, message = '', kind = 'chat')
         if (reply) sendWorldExplorerChat(reply);
     } catch (error) {
         log('[EXPLORER] Conversation AI failed: ' + error.message);
-        if (kind === 'join') sendWorldExplorerChat('Hey ' + sender + '! I am out exploring. Nice to meet you!');
+        sendWorldExplorerChat(kind === 'join' ? 'Hey ' + sender + '! I am out exploring. Nice to meet you!' : 'Sorry, I missed that. I am still exploring!');
     } finally {
         worldExplorerConversationBusy = false;
         if (pendingWorldExplorerConversation && currentMode === 'world_explorer') {
             const pending = pendingWorldExplorerConversation; pendingWorldExplorerConversation = null;
-            setTimeout(() => runWorldExplorerConversation(pending.sender, pending.message, pending.kind), 1200);
+            setTimeout(() => runWorldExplorerConversation(pending.sender, pending.message, pending.kind), 3000);
         }
     }
 }
