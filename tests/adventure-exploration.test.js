@@ -98,3 +98,20 @@ test('recent waypoints from earlier journey legs are excluded at every elevation
     assert.equal(result.ok, true);
     assert.notEqual(result.target.position.x + ',' + result.target.position.z, '6,0');
 });
+
+test('an unreachable candidate does not prevent trying later safe candidates', () => {
+    const state = createExplorationState();
+    startExploration(state, { x: 0.5, y: 1, z: 0.5 }, 16);
+    const wallBot = makeBot();
+    const originalBlockAt = wallBot.blockAt;
+    wallBot.blockAt = position => {
+        if (position.x === 1 && position.y >= 1 && position.y <= 2 && Math.abs(position.z) <= 20) {
+            return { name: 'stone', boundingBox: 'block' };
+        }
+        return originalBlockAt(position);
+    };
+    const result = planExplorationTarget(wallBot, state, { maxDistance: 20, maxNodes: 600 });
+    assert.equal(result.ok, true);
+    assert.ok(result.target.position.x < 0, 'planner should continue past the unreachable eastern candidate');
+    assert.ok(state.failed.includes('6,1,0'));
+});
