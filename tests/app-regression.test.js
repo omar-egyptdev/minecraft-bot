@@ -203,7 +203,7 @@ test('Adventure status reports the current crafting step or blocker', () => {
 test('World Explorer only auto-starts after an empty-server question and grace period', () => {
     assert.match(app, /function worldExplorerPresenceTick\(\)/);
     assert.match(app, /Is anyone here\? If nobody is around/);
-    assert.match(app, /tickPresence\(worldExplorer, worldExplorerOnlinePlayers\(\), Date\.now\(\)\)/);
+    assert.match(app, /tickPresence\(worldExplorer, onlinePlayers, Date\.now\(\)\)/);
     assert.match(app, /switchBotMode\('world_explorer', 'the server was empty after the presence check'\)/);
     assert.match(app, /worldExplorer\.nextProbeAt = Date\.now\(\) \+ 8000/);
     assert.match(app, /worldExplorerAutoSuppressed/);
@@ -219,11 +219,45 @@ test('players joining during the probe cancel auto-exploration; joins during a j
 test('World Explorer keeps safe navigation running independently of player conversation and never enters combat', () => {
     assert.match(app, /function runWorldExplorerTick\(\)/);
     assert.match(app, /runAdventureNavigation\(\[latestAdventureExplorationTarget\]/);
-    assert.match(app, /recordWorldExplorerWaypoint\(worldExplorer\)/);
+    assert.match(app, /recordWorldExplorerWaypoint\(worldExplorer, latestAdventureExplorationTarget\.position\)/);
     assert.match(app, /function startWorldExplorerJourneyPlan\(\)/);
     assert.match(app, /callCloudflareAI\(\[/);
     assert.match(app, /Safe local pathfinding will validate it/);
     assert.match(app, /I have explored this area\. I am setting off in a new direction/);
     assert.match(app, /currentMode === 'adventure' \|\| currentMode === 'world_explorer'/);
     assert.match(app, /currentMode === 'adventure' \|\| currentMode === 'world_explorer' \|\| !AI_ENABLED/);
+});
+
+
+test('World Explorer remembers old discoveries, avoids failed spots, and abandons repeated stuck targets', () => {
+    assert.match(app, /getWorldExplorerAvoidedWaypoints\(worldExplorer\)/);
+    assert.match(app, /recordWorldExplorerFailedWaypoint\(worldExplorer, latestAdventureExplorationTarget\.position\)/);
+    assert.match(app, /onRecoveryComplete: \(\) =>/);
+    assert.match(app, /worldExplorerRecoveryCount >= 3/);
+    assert.match(app, /Repeated obstruction detected; abandoning this waypoint/);
+    assert.match(app, /if \(typeof options\.onRecoveryComplete === 'function'\) options\.onRecoveryComplete\(\)/);
+});
+
+test('World Explorer conversation keeps bounded per-player context and cleans it up when players leave', () => {
+    assert.match(app, /const worldExplorerConversationHistory = new Map\(\)/);
+    assert.match(app, /history\.slice\(-8\)/);
+    assert.match(app, /worldExplorerConversationHistory\.size > 5/);
+    assert.match(app, /bot\.on\('playerLeft'/);
+    assert.match(app, /worldExplorerConversationHistory\.delete\(name\.toLowerCase\(\)\)/);
+});
+
+test('World Explorer does not pause movement while waiting for AI journey planning', () => {
+    assert.match(app, /AI planning is advisory and runs beside navigation/);
+    assert.doesNotMatch(app, /if \(worldExplorerJourneyPlanPending\) \{\s*stopAutonomousMovement\(\)/);
+});
+
+test('manual mode choices suppress automatic World Explorer until a player arrives', () => {
+    assert.match(app, /requested !== 'world_explorer' && source !== 'the server was empty after the presence check'\) worldExplorerAutoSuppressed = true/);
+    assert.match(app, /worldExplorerAutoSuppressed = false;\s*const action = worldExplorerPlayerJoined/);
+});
+
+test('player population changes are reflected in World Explorer status and empty-server behavior', () => {
+    assert.match(app, /noteWorldExplorerPlayerCount\(worldExplorer, onlinePlayers\.length, Date\.now\(\)\)/);
+    assert.match(app, /Everyone has left\. Continuing the journey alone/);
+    assert.match(app, /A fresh presence check will begin after the cooldown/);
 });
