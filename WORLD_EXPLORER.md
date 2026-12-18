@@ -19,6 +19,7 @@ A player already online prevents the initial probe from starting. After the last
 - Keeps a bounded rolling history of 64 discoveries and 32 failed locations across journey legs, avoiding recently explored horizontal positions even after re-anchoring.
 - Uses the existing stuck-recovery movement routine; after three completed recovery attempts on one waypoint, it abandons and remembers that location instead of looping indefinitely.
 - Eats ordinary hotbar food using the existing Adventure Mode survival threshold.
+- Pauses movement at critical health and only resumes after health has recovered, rather than continuing to explore while close to death.
 - Posts a short public chat update when it begins and when it starts a new journey leg.
 - Does not autonomously attack players, attack mobs, or throw ender pearls.
 
