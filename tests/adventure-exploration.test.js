@@ -81,3 +81,20 @@ test('exploration requires a valid anchor and resets cleanly', () => {
     assert.equal(explorationStatus(state).active, false);
     assert.equal(state.visited.length, 0);
 });
+
+test('recent waypoints from earlier journey legs are excluded at every elevation', () => {
+    const state = createExplorationState();
+    startExploration(state, { x: 0, y: 1, z: 0 }, 16);
+    const firstSpot = { x: 6, y: 1, z: 0 };
+    const result = planExplorationTarget(makeBot(), state, {
+        avoidPositions: [
+            firstSpot,
+            { x: 6, y: 2, z: 0 },
+            { x: 6, y: 0, z: 0 },
+            { x: 6, y: 3, z: 0 },
+            { x: 6, y: -1, z: 0 }
+        ]
+    });
+    assert.equal(result.ok, true);
+    assert.notEqual(result.target.position.x + ',' + result.target.position.z, '6,0');
+});
