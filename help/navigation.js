@@ -254,5 +254,7 @@ function observeNavigationProgress(tracker, position, now = Date.now()) {
 
 module.exports = {
     MAX_PATH_NODES, MAX_PATH_DISTANCE, isPassable, isSafeFloor,
-    isWalkable, findSafePath, getLookaheadWaypoint
+    isWalkable, findSafePath, getLookaheadWaypoint,
+    createNavigationProgressTracker, observeNavigationProgress,
+    rememberUnsafeWaypoint
 };
