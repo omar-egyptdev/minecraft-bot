@@ -169,6 +169,40 @@ let latestAdventureExplorationTarget = null;
 let lastAdventureExplorationPlanAt = 0;
 let lastAdventureExplorationReason = '';
 const worldExplorer = createWorldExplorerState();
+const worldExplorerMemoryPath = path.join(__dirname, 'memory', 'world-explorer-memory.json');
+const worldExplorerMemoryServerKey = CONFIG.host.toLowerCase() + ':' + CONFIG.port;
+function loadWorldExplorerMemory() {
+    try {
+        if (!fs.existsSync(worldExplorerMemoryPath)) return;
+        const saved = JSON.parse(fs.readFileSync(worldExplorerMemoryPath, 'utf8'));
+        if (saved?.serverKey !== worldExplorerMemoryServerKey) return;
+        const clean = (items, limit) => Array.isArray(items)
+            ? items.filter(item => item && [item.x, item.y, item.z].every(Number.isFinite))
+                .slice(-limit).map(item => ({ x: Math.floor(item.x), y: Math.floor(item.y), z: Math.floor(item.z) }))
+            : [];
+        worldExplorer.visitedWaypoints = clean(saved.visitedWaypoints, 64);
+        worldExplorer.failedWaypoints = clean(saved.failedWaypoints, 32);
+        log('[EXPLORER] Restored ' + worldExplorer.visitedWaypoints.length + ' discoveries and ' + worldExplorer.failedWaypoints.length + ' avoided locations from disk.');
+    } catch (error) {
+        log('[EXPLORER] Could not load exploration history: ' + error.message);
+    }
+}
+function persistWorldExplorerMemory() {
+    try {
+        fs.mkdirSync(path.dirname(worldExplorerMemoryPath), { recursive: true });
+        const temporaryPath = worldExplorerMemoryPath + '.tmp';
+        fs.writeFileSync(temporaryPath, JSON.stringify({
+            version: 1,
+            serverKey: worldExplorerMemoryServerKey,
+            visitedWaypoints: worldExplorer.visitedWaypoints.slice(-64),
+            failedWaypoints: worldExplorer.failedWaypoints.slice(-32)
+        }), { encoding: 'utf8', mode: 0o600 });
+        fs.renameSync(temporaryPath, worldExplorerMemoryPath);
+    } catch (error) {
+        log('[EXPLORER] Could not save exploration history: ' + error.message);
+    }
+}
+loadWorldExplorerMemory();
 let worldExplorerPresenceInterval = null;
 let worldExplorerConversationBusy = false;
 let pendingWorldExplorerConversation = null;
@@ -1342,6 +1376,7 @@ function runWorldExplorerTick() {
         onArrive: () => {
             markExplorationVisited(adventureExploration, latestAdventureExplorationTarget);
             const nextLeg = recordWorldExplorerWaypoint(worldExplorer, latestAdventureExplorationTarget.position);
+            persistWorldExplorerMemory();
             worldExplorerRecoveryCount = 0;
             log('[EXPLORER] Reached a waypoint and recorded the discovery.');
             latestAdventureExplorationTarget = null; lastAdventureExplorationPlanAt = Date.now(); resetAdventureNavigation();
@@ -1359,6 +1394,7 @@ function runWorldExplorerTick() {
                 const stuckTarget = latestAdventureExplorationTarget;
                 markExplorationFailed(adventureExploration, stuckTarget);
                 recordWorldExplorerFailedWaypoint(worldExplorer, stuckTarget.position);
+                persistWorldExplorerMemory();
                 latestAdventureExplorationTarget = null;
                 worldExplorerRecoveryCount = 0;
                 lastAdventureExplorationPlanAt = Date.now();
@@ -1369,6 +1405,7 @@ function runWorldExplorerTick() {
         onBlocked: reason => {
             markExplorationFailed(adventureExploration, latestAdventureExplorationTarget);
             recordWorldExplorerFailedWaypoint(worldExplorer, latestAdventureExplorationTarget.position);
+            persistWorldExplorerMemory();
             worldExplorerRecoveryCount = 0;
             log('[EXPLORER] Skipping an unsafe waypoint: ' + reason);
             latestAdventureExplorationTarget = null; lastAdventureExplorationPlanAt = Date.now(); resetAdventureNavigation();
