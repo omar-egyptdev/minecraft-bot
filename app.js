@@ -12,7 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const { createRequire } = require('module');
 const { uIOhook, UiohookKey } = require('uiohook-napi');
-const { createHelpMode, createInventorySnapshot, recommendEquipment, assessSurvival, MemoryStore, planCrafting, inspectCraftingApproval, recommendToolForBlock, recommendToolForTask, createWorldSnapshot, planInventoryOrganization, previewBlueprint, equipBestItem, isExplicitEquipRequest, recommendHelpEquipment, assessItemUse, executeCrafting, isExplicitCraftRequest, moveCommonFoodToHotbar, isExplicitFoodOrganizationRequest, sortInventorySafely, validateBuildEnvironment, placeBlueprintBatch, MAX_BUILD_PLACEMENTS, validateTransferRequest, executeChestTransfer, validateDisposalRequest, disposeInventoryItem, inspectPotionForUse, useApprovedPotion, findSafePath, isWalkable, getLookaheadWaypoint, ACTIONS } = require('./help');
+const { createHelpMode, createInventorySnapshot, recommendEquipment, assessSurvival, MemoryStore, planCrafting, inspectCraftingApproval, recommendToolForBlock, recommendToolForTask, createWorldSnapshot, planInventoryOrganization, previewBlueprint, equipBestItem, isExplicitEquipRequest, recommendHelpEquipment, assessItemUse, executeCrafting, isExplicitCraftRequest, moveCommonFoodToHotbar, isExplicitFoodOrganizationRequest, sortInventorySafely, validateBuildEnvironment, placeBlueprintBatch, MAX_BUILD_PLACEMENTS, validateTransferRequest, executeChestTransfer, validateDisposalRequest, disposeInventoryItem, inspectPotionForUse, useApprovedPotion, findSafePath, isWalkable, getLookaheadWaypoint, createNavigationProgressTracker, observeNavigationProgress, ACTIONS } = require('./help');
 const { createAdventureMode, ADVENTURE_GOALS } = require('./adventure/planner');
 const { scanAdventureResources } = require('./adventure/resources');
 const { planResourceApproach, validateAdventureWaypoint } = require('./adventure/navigation');
@@ -148,6 +148,7 @@ let adventureNavigationTargetKey = '';
 let adventureNavigationLastPlanAt = 0;
 let adventureNavigationLookKey = '';
 let adventureNavigationBlockedUntil = 0;
+const adventureNavigationProgress = createNavigationProgressTracker();
 let adventureGatheringBusy = false;
 let adventureGatheringRetryAt = 0;
 let latestAdventureCraftingPlan = null;
@@ -172,6 +173,7 @@ let helpFollowPathIndex = 0;
 let helpFollowGoal = null;
 let helpFollowLastPlanAt = 0;
 let helpFollowLookKey = '';
+const helpFollowProgress = createNavigationProgressTracker();
 let partyInterval = null;
 let trackingInterval = null;
 let combatInterval = null;
@@ -1482,6 +1484,21 @@ function runAdventureNavigation(targets, options = {}) {
     }
 
     const now = Date.now();
+    const progress = observeNavigationProgress(adventureNavigationProgress, bot.entity.position, now);
+    if (progress.recovering) {
+        setControl('forward', false);
+        setControl('back', true);
+        setControl('left', progress.recoverySide < 0);
+        setControl('right', progress.recoverySide > 0);
+        setControl('jump', true);
+        setControl('sprint', false);
+        return true;
+    }
+    if (progress.recovered) {
+        stopAutonomousMovement();
+        resetAdventureNavigation();
+        return true;
+    }
     if (adventureNavigationBlockedUntil > now) {
         stopAutonomousMovement();
         return true;
@@ -1653,6 +1670,21 @@ function runFollowOwner() {
 
     if (currentMode === 'help' || currentMode === 'adventure') {
         const now = Date.now();
+        const progress = observeNavigationProgress(helpFollowProgress, bot.entity.position, now);
+        if (progress.recovering) {
+            setControl('forward', false);
+            setControl('back', true);
+            setControl('left', progress.recoverySide < 0);
+            setControl('right', progress.recoverySide > 0);
+            setControl('jump', true);
+            setControl('sprint', false);
+            return;
+        }
+        if (progress.recovered) {
+            stopAutonomousMovement();
+            resetHelpFollowPath();
+            return;
+        }
         const goalMoved = !helpFollowGoal ||
             Math.hypot(owner.entity.position.x - helpFollowGoal.x, owner.entity.position.z - helpFollowGoal.z) > 2;
         const pathFinished = !Array.isArray(helpFollowPath) || helpFollowPathIndex >= helpFollowPath.length;
