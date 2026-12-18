@@ -12,7 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const { createRequire } = require('module');
 const { uIOhook, UiohookKey } = require('uiohook-napi');
-const { createHelpMode, createInventorySnapshot, recommendEquipment, assessSurvival, MemoryStore, planCrafting, inspectCraftingApproval, recommendToolForBlock, recommendToolForTask, createWorldSnapshot, planInventoryOrganization, previewBlueprint, equipBestItem, isExplicitEquipRequest, recommendHelpEquipment, assessItemUse, executeCrafting, isExplicitCraftRequest, moveCommonFoodToHotbar, isExplicitFoodOrganizationRequest, sortInventorySafely, validateBuildEnvironment, placeBlueprintBatch, MAX_BUILD_PLACEMENTS, validateTransferRequest, executeChestTransfer, validateDisposalRequest, disposeInventoryItem, inspectPotionForUse, useApprovedPotion, findSafePath, isWalkable, getLookaheadWaypoint, getElevationAction, createNavigationProgressTracker, observeNavigationProgress, rememberUnsafeWaypoint, ACTIONS } = require('./help');
+const { createHelpMode, createInventorySnapshot, recommendEquipment, assessSurvival, MemoryStore, planCrafting, inspectCraftingApproval, recommendToolForBlock, recommendToolForTask, createWorldSnapshot, planInventoryOrganization, previewBlueprint, equipBestItem, isExplicitEquipRequest, recommendHelpEquipment, assessItemUse, executeCrafting, isExplicitCraftRequest, moveCommonFoodToHotbar, isExplicitFoodOrganizationRequest, sortInventorySafely, validateBuildEnvironment, placeBlueprintBatch, MAX_BUILD_PLACEMENTS, validateTransferRequest, executeChestTransfer, validateDisposalRequest, disposeInventoryItem, inspectPotionForUse, useApprovedPotion, findSafePath, isWalkable, getLookaheadWaypoint, advanceNavigationPathIndex, getElevationAction, createNavigationProgressTracker, observeNavigationProgress, rememberUnsafeWaypoint, ACTIONS } = require('./help');
 const { createAdventureMode, ADVENTURE_GOALS } = require('./adventure/planner');
 const { scanAdventureResources } = require('./adventure/resources');
 const { planResourceApproach, validateAdventureWaypoint } = require('./adventure/navigation');
@@ -1589,18 +1589,14 @@ function runAdventureNavigation(targets, options = {}) {
 
     const VectorClass = bot.entity.position.constructor;
     const target = new VectorClass(waypoint.x + 0.5, waypoint.y, waypoint.z + 0.5);
-    const horizontalDistance = Math.hypot(
-        bot.entity.position.x - target.x,
-        bot.entity.position.z - target.z
+    adventureNavigationPathIndex = advanceNavigationPathIndex(
+        adventureNavigationPath, adventureNavigationPathIndex, bot.entity.position
     );
-    if (horizontalDistance < 0.35 && Math.abs(bot.entity.position.y - target.y) < 0.55) {
-        adventureNavigationPathIndex++;
-        if (adventureNavigationPathIndex >= adventureNavigationPath.length) {
-            stopAutonomousMovement();
-            if (typeof options.onArrive === 'function') options.onArrive();
-            else log('[ADVENTURE] Reached a safe work position beside the resource.');
-            return true;
-        }
+    if (adventureNavigationPathIndex >= adventureNavigationPath.length) {
+        stopAutonomousMovement();
+        if (typeof options.onArrive === 'function') options.onArrive();
+        else log('[ADVENTURE] Reached a safe work position beside the resource.');
+        return true;
     }
 
     const next = getLookaheadWaypoint(adventureNavigationPath, adventureNavigationPathIndex, 2);
@@ -1735,16 +1731,12 @@ function runFollowOwner() {
         }
         const VectorClass = bot.entity.position.constructor;
         const target = new VectorClass(waypoint.x + 0.5, waypoint.y, waypoint.z + 0.5);
-        const horizontalDistance = Math.hypot(
-            bot.entity.position.x - target.x,
-            bot.entity.position.z - target.z
+        helpFollowPathIndex = advanceNavigationPathIndex(
+            helpFollowPath, helpFollowPathIndex, bot.entity.position
         );
-        if (horizontalDistance < 0.35 && Math.abs(bot.entity.position.y - target.y) < 0.55) {
-            helpFollowPathIndex++;
-            if (helpFollowPathIndex >= helpFollowPath.length) {
-                stopAutonomousMovement();
-                return;
-            }
+        if (helpFollowPathIndex >= helpFollowPath.length) {
+            stopAutonomousMovement();
+            return;
         }
 
         const next = getLookaheadWaypoint(helpFollowPath, helpFollowPathIndex, 2);
