@@ -16,7 +16,7 @@ A player already online prevents the initial probe from starting. After the last
 - Uses Cloudflare Workers AI to choose a preferred compass direction from a small nearby-world snapshot.
 - Uses the existing safe local pathfinder to validate and follow every waypoint. AI never supplies movement commands or raw coordinates.
 - Explores in bounded local legs and chooses a new direction after six reached waypoints.
-- Keeps a bounded rolling history of 64 discoveries and 32 failed locations across journey legs, avoiding recently explored horizontal positions even after re-anchoring.
+- Keeps a bounded rolling history of 64 discoveries and 32 failed locations across journey legs and process restarts for the same configured server, avoiding recently explored horizontal positions even after re-anchoring.
 - Uses the existing stuck-recovery movement routine; after three completed recovery attempts on one waypoint, it abandons and remembers that location instead of looping indefinitely.
 - Eats ordinary hotbar food using the existing Adventure Mode survival threshold.
 - Pauses movement at critical health and only resumes after health has recovered, rather than continuing to explore while close to death.
