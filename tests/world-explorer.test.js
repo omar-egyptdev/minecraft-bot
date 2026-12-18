@@ -11,7 +11,8 @@ const {
     getAvoidedWaypoints,
     notePlayerCount,
     stopWorldExplorer,
-    worldExplorerStatus
+    worldExplorerStatus,
+    parseWorldExplorerDirection
 } = require('../world-explorer');
 
 test('World Explorer asks first and only activates after the empty-server grace period', () => {
@@ -83,4 +84,13 @@ test('player population changes schedule a fresh empty-server check without inte
     const leftAgain = notePlayerCount(state, 0, 9000);
     assert.equal(leftAgain.becameEmpty, true);
     assert.equal(state.phase, 'exploring');
+});
+
+test('AI direction parsing accepts only valid JSON compass choices', () => {
+    assert.equal(parseWorldExplorerDirection('{"direction":"northwest"}'), 'northwest');
+    assert.equal(parseWorldExplorerDirection('```json\n{"direction":"south"}\n```'), 'south');
+    assert.equal(parseWorldExplorerDirection('I recommend heading north.'), null);
+    assert.equal(parseWorldExplorerDirection('{"direction":"up"}'), null);
+    assert.equal(parseWorldExplorerDirection('{"direction":"north","extra":"east"}'), 'north');
+    assert.equal(parseWorldExplorerDirection(null), null);
 });

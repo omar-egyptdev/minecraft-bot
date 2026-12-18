@@ -5,6 +5,20 @@ const DEFAULT_RETRY_DELAY_MS = 5000;
 const WAYPOINTS_PER_LEG = 6;
 const MAX_WAYPOINT_HISTORY = 64;
 const MAX_FAILED_HISTORY = 32;
+const COMPASS_DIRECTIONS = Object.freeze(['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest']);
+
+function parseWorldExplorerDirection(content) {
+    if (typeof content !== 'string') return null;
+    const text = content.trim().replace(/^`{3}(?:json)?\s*/i, '').replace(/\s*`{3}$/i, '');
+    try {
+        const parsed = JSON.parse(text);
+        const direction = typeof parsed?.direction === 'string' ? parsed.direction.toLowerCase() : '';
+        return COMPASS_DIRECTIONS.includes(direction) ? direction : null;
+    } catch {
+        return null;
+    }
+}
+
 
 function createWorldExplorerState(options = {}) {
     return {
@@ -134,6 +148,8 @@ module.exports = {
     WAYPOINTS_PER_LEG,
     MAX_WAYPOINT_HISTORY,
     MAX_FAILED_HISTORY,
+    COMPASS_DIRECTIONS,
+    parseWorldExplorerDirection,
     createWorldExplorerState,
     tickPresence,
     playerJoined,
