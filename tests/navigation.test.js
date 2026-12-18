@@ -105,3 +105,13 @@ test('progress tracker triggers a short recovery only after sustained lack of mo
     assert.equal(observeNavigationProgress(tracker, position, 3800).recovering, true);
     assert.equal(observeNavigationProgress(tracker, position, 4000).recovered, true);
 });
+
+
+test('recently unsafe waypoints are remembered with a short expiry', () => {
+    const { rememberUnsafeWaypoint, findSafePath } = require('../help/navigation');
+    const bot = makeBot();
+    rememberUnsafeWaypoint(1, 1, 0, Date.now());
+    const result = findSafePath(bot, { x: 4.5, y: 1, z: 0.5 });
+    assert.equal(result.ok, true);
+    assert.ok(result.path.some(node => node.z !== 0));
+});
