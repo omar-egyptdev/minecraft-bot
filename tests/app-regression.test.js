@@ -274,3 +274,13 @@ test('World Explorer pauses at critical health and waits for meaningful recovery
 test('explicitly selecting the already-active normal mode still suppresses auto-exploration', () => {
     assert.ok(app.indexOf("requested !== 'world_explorer' && source !== 'the server was empty after the presence check'") < app.indexOf('if (currentMode === requested)'));
 });
+
+
+test('World Explorer persists bounded discovery memory per configured server across restarts', () => {
+    assert.match(app, /world-explorer-memory\.json/);
+    assert.match(app, /function loadWorldExplorerMemory\(\)/);
+    assert.match(app, /function persistWorldExplorerMemory\(\)/);
+    assert.match(app, /saved\?\.serverKey !== worldExplorerMemoryServerKey/);
+    assert.match(app, /fs\.renameSync\(temporaryPath, worldExplorerMemoryPath\)/);
+    assert.match(app, /persistWorldExplorerMemory\(\)/);
+});
