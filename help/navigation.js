@@ -8,7 +8,7 @@ const BLOCKED_MEMORY_TTL_MS = 30000;
 const MAX_BLOCKED_MEMORY = 128;
 const TERRAIN_COSTS = [
     [/soul_sand|soul_soil/, 1.8], [/honey_block/, 1.5],
-    [/ice|packed_ice|blue_ice/, 0.35], [/slime_block/, 0.25],
+    [/ice|packed_ice|blue_ice/, 0.65], [/slime_block/, 0.8],
     [/farmland|dirt_path/, 0.15], [/leaves/, 0.2]
 ];
 
@@ -63,6 +63,33 @@ function isWalkableWith(readBlock, x, y, z) {
 function isWalkable(bot, x, y, z) {
     if (!bot?.entity?.position) return false;
     return isWalkableWith(createBlockReader(bot), x, y, z);
+}
+
+function scanNearbyTerrain(readBlock, center, radius = 2) {
+    const profile = { radius, surfaces: {}, hazards: 0, unknown: 0, sampled: 0 };
+    const safeRadius = Math.max(1, Math.min(3, radius));
+    for (let dx = -safeRadius; dx <= safeRadius; dx++) {
+        for (let dz = -safeRadius; dz <= safeRadius; dz++) {
+            const floor = readBlock(center.x + dx, center.y - 1, center.z + dz);
+            const feet = readBlock(center.x + dx, center.y, center.z + dz);
+            const head = readBlock(center.x + dx, center.y + 1, center.z + dz);
+            profile.sampled++;
+            if (!floor || !feet || !head) { profile.unknown++; continue; }
+            if (HAZARDS.test(floor.name || '') || HAZARDS.test(feet.name || '') || HAZARDS.test(head.name || '')) {
+                profile.hazards++;
+            }
+            const surface = floor.name || 'unknown';
+            profile.surfaces[surface] = (profile.surfaces[surface] || 0) + 1;
+        }
+    }
+    return profile;
+}
+
+function getElevationAction(currentY, waypointY) {
+    if (!Number.isFinite(currentY) || !Number.isFinite(waypointY)) return 'none';
+    if (waypointY > currentY + 0.15) return 'jump';
+    if (waypointY < currentY - 0.55) return 'descend';
+    return 'none';
 }
 
 function terrainPenalty(floor) {
@@ -126,6 +153,7 @@ function findSafePath(bot, targetPosition, options = {}) {
         ? Math.max(1, Math.min(options.maxDistance, MAX_PATH_DISTANCE)) : MAX_PATH_DISTANCE;
     const start = { x: Math.floor(startPosition.x), y: Math.floor(startPosition.y), z: Math.floor(startPosition.z) };
     const readBlock = createBlockReader(bot);
+    const terrainProfile = scanNearbyTerrain(readBlock, { x: start.x, y: start.y, z: start.z }, 2);
     if (!isWalkableWith(readBlock, start.x, start.y, start.z)) {
         return { ok: false, path: [], reason: 'Current footing is unknown or unsafe.' };
     }
@@ -139,7 +167,7 @@ function findSafePath(bot, targetPosition, options = {}) {
         ? Math.max(0, Math.min(1, options.goalVerticalTolerance)) : 1;
     const isGoal = node => Math.abs(node.y - target.y) <= goalVerticalTolerance &&
         Math.hypot(node.x + 0.5 - target.x, node.z + 0.5 - target.z) <= goalRadius;
-    if (isGoal(start)) return { ok: true, path: [], nodesVisited: 0, totalCost: 0 };
+    if (isGoal(start)) return { ok: true, path: [], nodesVisited: 0, totalCost: 0, terrain: terrainProfile };
 
     const startKey = keyOf(start.x, start.y, start.z);
     const open = new MinHeap();
@@ -176,7 +204,7 @@ function findSafePath(bot, targetPosition, options = {}) {
     }
 
     if (!goal) return {
-        ok: false, path: [], nodesVisited,
+        ok: false, path: [], nodesVisited, terrain: terrainProfile,
         reason: nodesVisited >= maxNodes ? 'Safe path search reached its node limit.' :
             'No safe walkable path to the target was found within the search radius.'
     };
@@ -190,7 +218,7 @@ function findSafePath(bot, targetPosition, options = {}) {
         if (!cursorKey) return { ok: false, path: [], nodesVisited, reason: 'Path reconstruction failed.' };
     }
     path.reverse();
-    return { ok: true, path, nodesVisited, totalCost: costs.get(keyOf(goal.x, goal.y, goal.z)) };
+    return { ok: true, path, nodesVisited, totalCost: costs.get(keyOf(goal.x, goal.y, goal.z)), terrain: terrainProfile };
 }
 
 // Skip intermediate points only on a straight, level segment; never cut corners.
@@ -254,7 +282,7 @@ function observeNavigationProgress(tracker, position, now = Date.now()) {
 
 module.exports = {
     MAX_PATH_NODES, MAX_PATH_DISTANCE, isPassable, isSafeFloor,
-    isWalkable, findSafePath, getLookaheadWaypoint,
+    isWalkable, findSafePath, getLookaheadWaypoint, scanNearbyTerrain, getElevationAction,
     createNavigationProgressTracker, observeNavigationProgress,
     rememberUnsafeWaypoint
 };
