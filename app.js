@@ -3727,7 +3727,7 @@ function sendCommand(command) {
     if (normalized === 'status') return printStatus();
     if (normalized === 'world explorer status') {
         const status = worldExplorerStatus(worldExplorer);
-        log('[EXPLORER] Mode ' + status.phase + '; ' + status.waypointsInLeg + '/' + status.waypointsPerLeg + ' waypoints in this journey leg; ' + status.visitedWaypoints + ' recent discoveries remembered, ' + status.failedWaypoints + ' failed spots avoided, ' + status.onlinePlayers + ' player(s) online.');
+        log('[EXPLORER] Mode ' + status.phase + '; ' + status.waypointsInLeg + '/' + status.waypointsPerLeg + ' waypoints in this journey leg; ' + status.visitedWaypoints + ' recent discoveries remembered, ' + status.failedWaypoints + ' failed spots avoided, ' + status.onlinePlayers + ' player(s) online; health pause ' + (worldExplorerHealthPaused ? 'active' : 'inactive') + '.');
         return;
     }
     if (normalized === 'inventory') return printInventory();
