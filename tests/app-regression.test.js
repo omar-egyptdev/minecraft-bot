@@ -220,6 +220,10 @@ test('World Explorer keeps safe navigation running independently of player conve
     assert.match(app, /function runWorldExplorerTick\(\)/);
     assert.match(app, /runAdventureNavigation\(\[latestAdventureExplorationTarget\]/);
     assert.match(app, /recordWorldExplorerWaypoint\(worldExplorer\)/);
+    assert.match(app, /function startWorldExplorerJourneyPlan\(\)/);
+    assert.match(app, /callCloudflareAI\(\[/);
+    assert.match(app, /Safe local pathfinding will validate it/);
+    assert.match(app, /I have explored this area\. I am setting off in a new direction/);
     assert.match(app, /currentMode === 'adventure' \|\| currentMode === 'world_explorer'/);
     assert.match(app, /currentMode === 'adventure' \|\| currentMode === 'world_explorer' \|\| !AI_ENABLED/);
 });
