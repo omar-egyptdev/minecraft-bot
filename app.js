@@ -1336,12 +1336,14 @@ async function autonomousTick() {
     }
 
     if (!CONFIG.autoCombat) {
+        Object.assign(fightNavigationProgress, createNavigationProgressTracker());
         idleBehaviour();
         return;
     }
 
     const choice = pickCombatTarget();
     if (!choice) {
+        Object.assign(fightNavigationProgress, createNavigationProgressTracker());
         idleBehaviour();
         return;
     }
@@ -1358,6 +1360,7 @@ async function autonomousTick() {
 
     // Do not chase endlessly across the map (revenge targets get a much longer leash).
     if (distance > maxChase) {
+        Object.assign(fightNavigationProgress, createNavigationProgressTracker());
         stopAutonomousMovement();
         return;
     }
