@@ -3,6 +3,9 @@
 const MAX_PATH_NODES = 600;
 const MAX_PATH_DISTANCE = 20;
 const HAZARDS = /(?:lava|water|fire|cactus|magma|campfire|powder_snow|sweet_berry_bush|cobweb|wither_rose|pointed_dripstone)/;
+const RECENTLY_BLOCKED = new Map();
+const BLOCKED_MEMORY_TTL_MS = 30000;
+const MAX_BLOCKED_MEMORY = 128;
 const TERRAIN_COSTS = [
     [/soul_sand|soul_soil/, 1.8], [/honey_block/, 1.5],
     [/ice|packed_ice|blue_ice/, 0.35], [/slime_block/, 0.25],
@@ -32,6 +35,23 @@ function createBlockReader(bot) {
         cache.set(key, block);
         return block;
     };
+}
+
+function rememberUnsafeWaypoint(x, y, z, now = Date.now()) {
+    const key = keyOf(x, y, z);
+    RECENTLY_BLOCKED.set(key, now);
+    for (const [entry, at] of RECENTLY_BLOCKED) {
+        if (now - at > BLOCKED_MEMORY_TTL_MS || RECENTLY_BLOCKED.size > MAX_BLOCKED_MEMORY) RECENTLY_BLOCKED.delete(entry);
+        if (RECENTLY_BLOCKED.size <= MAX_BLOCKED_MEMORY && now - at <= BLOCKED_MEMORY_TTL_MS) break;
+    }
+}
+
+function isRecentlyBlocked(x, y, z, now = Date.now()) {
+    const key = keyOf(x, y, z);
+    const at = RECENTLY_BLOCKED.get(key);
+    if (at === undefined) return false;
+    if (now - at > BLOCKED_MEMORY_TTL_MS) { RECENTLY_BLOCKED.delete(key); return false; }
+    return true;
 }
 
 function isWalkableWith(readBlock, x, y, z) {
@@ -143,7 +163,8 @@ function findSafePath(bot, targetPosition, options = {}) {
                 const next = { x: current.x + dx, y: current.y + dy, z: current.z + dz };
                 if (Math.hypot(next.x - start.x, next.z - start.z) > maxDistance) continue;
                 const nextKey = keyOf(next.x, next.y, next.z);
-                if (closed.has(nextKey) || !isWalkableWith(readBlock, next.x, next.y, next.z)) continue;
+                if (closed.has(nextKey) || isRecentlyBlocked(next.x, next.y, next.z) ||
+                    !isWalkableWith(readBlock, next.x, next.y, next.z)) continue;
                 const stepCost = 1 + (dy === 0 ? 0 : 0.7) + terrainPenalty(readBlock(next.x, next.y - 1, next.z));
                 const nextCost = costs.get(currentKey) + stepCost;
                 if (nextCost >= (costs.get(nextKey) ?? Infinity)) continue;
