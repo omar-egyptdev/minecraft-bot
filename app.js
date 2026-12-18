@@ -172,6 +172,7 @@ const worldExplorer = createWorldExplorerState();
 let worldExplorerPresenceInterval = null;
 let worldExplorerConversationBusy = false;
 let pendingWorldExplorerConversation = null;
+let worldExplorerJourneyPlanPending = false;
 let lastWorldExplorerConversationAt = 0;
 let worldExplorerAutoSuppressed = false;
 
@@ -1275,13 +1276,47 @@ async function runWorldExplorerConversation(sender, message = '', kind = 'chat')
     }
 }
 
+function startWorldExplorerJourneyPlan() {
+    if (!AI_ENABLED || !bot?.entity?.position || currentMode !== 'world_explorer') {
+        worldExplorerJourneyPlanPending = false;
+        return;
+    }
+    worldExplorerJourneyPlanPending = true;
+    const position = bot.entity.position;
+    let surroundings = {};
+    try { surroundings = createWorldSnapshot(bot, { maxDistance: 12, countPerGroup: 2 }); } catch {}
+    const directions = { east: 0, west: 1, south: 2, north: 3, northeast: 4, southeast: 5, northwest: 6, southwest: 7 };
+    callCloudflareAI([
+        { role: 'system', content: 'You are planning the first direction of a safe Minecraft exploration journey. Choose exactly one direction from north, northeast, east, southeast, south, southwest, west, northwest. Consider the nearby world snapshot, but do not invent terrain or coordinates. Return only JSON like {"direction":"north"}. The movement system independently validates every route.' },
+        { role: 'user', content: 'Current position: ' + Math.floor(position.x) + ', ' + Math.floor(position.y) + ', ' + Math.floor(position.z) + '. Nearby world snapshot: ' + JSON.stringify(surroundings).slice(0, 2200) }
+    ], false).then(response => {
+        const content = typeof response?.content === 'string' ? response.content : '';
+        const match = content.match(/\b(north|northeast|east|southeast|south|southwest|west|northwest)\b/i);
+        const direction = match ? match[1].toLowerCase() : '';
+        if (direction && Object.prototype.hasOwnProperty.call(directions, direction)) {
+            adventureExploration.cursor = directions[direction];
+            log('[EXPLORER] Cloudflare planned the next journey direction: ' + direction + '. Safe local pathfinding will validate it.');
+        } else {
+            log('[EXPLORER] AI did not return a valid direction; using the safe default exploration order.');
+        }
+    }).catch(error => {
+        log('[EXPLORER] Journey planning AI unavailable; using the safe default route order: ' + error.message);
+    }).finally(() => {
+        worldExplorerJourneyPlanPending = false;
+    });
+}
+
 function runWorldExplorerTick() {
+    if (worldExplorerJourneyPlanPending) {
+        stopAutonomousMovement();
+        return;
+    }
     if (!adventureExploration.anchor) startExploration(adventureExploration, bot.entity.position, 20);
     if (!latestAdventureExplorationTarget && Date.now() - lastAdventureExplorationPlanAt >= 4000) {
         const plan = planExplorationTarget(bot, adventureExploration, { maxDistance: 20, maxNodes: 600 });
         lastAdventureExplorationPlanAt = Date.now();
         if (plan.ok) { latestAdventureExplorationTarget = plan.target; log('[EXPLORER] Journey waypoint selected ' + plan.target.distance + ' blocks away.'); }
-        else if (plan.exhausted) { startExploration(adventureExploration, bot.entity.position, 20); log('[EXPLORER] Reached the edge of this local survey; planning the next leg from here.'); return; }
+        else if (plan.exhausted) { startExploration(adventureExploration, bot.entity.position, 20); startWorldExplorerJourneyPlan(); log('[EXPLORER] Reached the edge of this local survey; planning the next leg from here.'); return; }
         else if (plan.reason && plan.reason !== lastAdventureExplorationReason) { lastAdventureExplorationReason = plan.reason; log('[EXPLORER] Waiting for a safe route: ' + plan.reason); }
     }
     if (!latestAdventureExplorationTarget) { stopAutonomousMovement(); return; }
@@ -1292,7 +1327,12 @@ function runWorldExplorerTick() {
             const nextLeg = recordWorldExplorerWaypoint(worldExplorer);
             log('[EXPLORER] Reached a waypoint and recorded the discovery.');
             latestAdventureExplorationTarget = null; lastAdventureExplorationPlanAt = Date.now(); resetAdventureNavigation();
-            if (nextLeg) { startExploration(adventureExploration, bot.entity.position, 20); log('[EXPLORER] Starting a new journey leg from the current location.'); }
+            if (nextLeg) {
+                startExploration(adventureExploration, bot.entity.position, 20);
+                startWorldExplorerJourneyPlan();
+                try { bot.chat('I have explored this area. I am setting off in a new direction!'); } catch {}
+                log('[EXPLORER] Starting a new journey leg from the current location.');
+            }
         },
         onBlocked: reason => {
             markExplorationFailed(adventureExploration, latestAdventureExplorationTarget);
@@ -1996,6 +2036,7 @@ function switchBotMode(nextMode, source = 'Owner') {
     if ((currentMode === 'adventure' || currentMode === 'world_explorer') && bot.entity?.position) {
         startExploration(adventureExploration, bot.entity.position, currentMode === 'world_explorer' ? 20 : CONFIG.adventureExploreRadius);
         if (currentMode === 'adventure') startSafeReturnSession(adventureSafeReturn, bot.entity.position, CONFIG.adventureExploreRadius);
+        else startWorldExplorerJourneyPlan();
     }
     if (currentMode === 'help') {
         log(`[MODE] Help Mode enabled by ${source}. Existing owner-directed tasks, permissions, approvals, and safety rules remain active; combat is disabled.`);
