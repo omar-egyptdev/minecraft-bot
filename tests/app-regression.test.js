@@ -243,7 +243,8 @@ test('World Explorer conversation keeps bounded per-player context and cleans it
     assert.match(app, /history\.slice\(-8\)/);
     assert.match(app, /worldExplorerConversationHistory\.size > 5/);
     assert.match(app, /bot\.on\('playerLeft'/);
-    assert.match(app, /worldExplorerConversationHistory\.delete\(name\.toLowerCase\(\)\)/);
+    assert.match(app, /worldExplorerConversationHistory\.delete\(key\)/);
+    assert.match(app, /worldExplorerRecentMessages\.delete\(key\)/);
 });
 
 test('World Explorer does not pause movement while waiting for AI journey planning', () => {
@@ -283,4 +284,17 @@ test('World Explorer persists bounded discovery memory per configured server acr
     assert.match(app, /saved\?\.serverKey !== worldExplorerMemoryServerKey/);
     assert.match(app, /fs\.renameSync\(temporaryPath, worldExplorerMemoryPath\)/);
     assert.match(app, /persistWorldExplorerMemory\(\)/);
+});
+
+test('World Explorer suppresses duplicate chat and describes its real movement state', () => {
+    assert.match(app, /previousMessage\?\.text === normalizedMessage/);
+    assert.match(app, /previousReply\?\.text === reply/);
+    assert.match(app, /waiting for a safe walkable route/);
+    assert.match(app, /never claim to be walking, admiring scenery, seeing a biome/);
+});
+
+test('World Explorer does not spin on an exhausted survey', () => {
+    assert.match(app, /worldExplorerSurveyRetryAt = Date\.now\(\) \+ 15000/);
+    assert.match(app, /No reachable unexplored waypoint is available nearby/);
+    assert.doesNotMatch(app, /plan\.exhausted\) \{ startExploration\(adventureExploration, bot\.entity\.position, 20\)/);
 });
