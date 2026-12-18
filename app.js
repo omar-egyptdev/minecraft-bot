@@ -172,6 +172,7 @@ const worldExplorer = createWorldExplorerState();
 let worldExplorerPresenceInterval = null;
 let worldExplorerConversationBusy = false;
 let pendingWorldExplorerConversation = null;
+let worldExplorerAutoSuppressed = false;
 
 let spawned = false;
 let registered = false;
@@ -1210,7 +1211,7 @@ function worldExplorerOnlinePlayers() {
 }
 
 function worldExplorerPresenceTick() {
-    if (!spawned || !bot?.entity || emergencyStopped || controlMode || currentMode === 'world_explorer') return;
+    if (!spawned || !bot?.entity || emergencyStopped || controlMode || worldExplorerAutoSuppressed || currentMode === 'world_explorer') return;
     const result = tickPresence(worldExplorer, worldExplorerOnlinePlayers(), Date.now());
     if (result.action === 'ask') {
         try { bot.chat('Is anyone here? If nobody is around, I will head out and explore.'); log('[EXPLORER] Asked whether anyone is around; waiting before starting a journey.'); }
@@ -1224,7 +1225,7 @@ function worldExplorerPresenceTick() {
 }
 
 function sendWorldExplorerChat(message) {
-    const clean = String(message || '').replace(/[\\r\\n]+/g, ' ').replace(/[*_`#~]/g, '').replace(/[^\\x20-\\x7E]/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, 95);
+    const clean = String(message || '').replace(/[\r\n]+/g, ' ').replace(/[*_`#~]/g, '').replace(/[^\x20-\x7E]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 95);
     if (!clean || !spawned || !bot?.player || currentMode !== 'world_explorer') return false;
     try { bot.chat(clean); return true; } catch (error) { log('[EXPLORER] Chat send failed: ' + error.message); return false; }
 }
@@ -1958,7 +1959,7 @@ function switchBotMode(nextMode, source = 'Owner') {
     }
     const previousMode = currentMode;
     stopAutonomousMovement();
-    if (previousMode === 'world_explorer' && requested !== 'world_explorer') stopWorldExplorer(worldExplorer);
+    if (previousMode === 'world_explorer' && requested !== 'world_explorer') { stopWorldExplorer(worldExplorer); worldExplorerAutoSuppressed = true; }
     followOwner = requested === 'adventure' ? CONFIG.autoFollowOwner : false;
     resetHelpFollowPath();
     currentMode = requested;
@@ -4106,6 +4107,7 @@ function registerChatEvents() {
     bot.on('playerJoined', player => {
         const name = player?.username;
         if (!name || name.toLowerCase() === username.toLowerCase()) return;
+        worldExplorerAutoSuppressed = false;
         const action = worldExplorerPlayerJoined(worldExplorer, Date.now());
         if (action === 'cancelled_probe') log('[EXPLORER] ' + name + ' joined during the empty-server check; automatic exploration cancelled.');
         else if (action === 'conversation' && currentMode === 'world_explorer') {
