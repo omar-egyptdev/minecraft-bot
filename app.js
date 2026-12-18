@@ -23,6 +23,7 @@ const { createWorldMemory, updateWorldMemory, recordResourceOutcome, worldMemory
 const { createSafeReturnState, startSafeReturnSession, resetSafeReturn, getSafeReturnTrigger, requestSafeReturn, planSafeReturn, markSafeReturnBlocked, markSafeReturnArrived, safeReturnStatus } = require('./adventure/safe-return');
 const { createObstacleClearer, MOVEMENT_CONTROLS } = require('./obstacle-clearing');
 const { isConnectionThrottled, getReconnectDelay } = require('./connection-diagnostics');
+const { resolveTransferTarget, isTransferConnectionFailure } = require('./transfer-routing');
 
 // ============================================
 // CONFIGURATION (.env)
@@ -76,6 +77,10 @@ const botVersion = ['auto', 'detect', 'false'].includes(rawVersion.toLowerCase()
 const CONFIG = {
     host: botHost,
     port: envNumber('BOT_PORT', 25565, 1, 65535),
+    // Optional override for transfer redirects when the advertised backend is unreachable.
+    // These must identify an externally reachable Java TCP endpoint.
+    transferHost: (process.env.BOT_TRANSFER_HOST || '').trim(),
+    transferPort: envNumber('BOT_TRANSFER_PORT', 0, 0, 65535),
     version: botVersion,
     password: process.env.BOT_PASSWORD || '',
     partyInterval: envNumber('PARTY_INTERVAL_MS', 5000, 2000, 60000),
@@ -385,14 +390,15 @@ let protocolErrorCount = 0;
 const recentPackets = [];
 let joinedThisAttempt = false;
 let transferTarget = null;   // set when the server sends a "transfer" packet
+let activeTransferTarget = null; // non-null while connecting to a redirected endpoint
 let transferCount = 0;
 
 // Many hosts put a proxy in front of the real server: it accepts the login and then sends a
 // "transfer" packet that tells the client to reconnect to another address. The vanilla client
 // follows it automatically; mineflayer does not, so the bot has to do it itself.
 function handleTransfer(data) {
-    const host = String(data.host || '').trim();
-    const port = Number(data.port) || 25565;
+    const target = resolveTransferTarget(data, { host: CONFIG.transferHost, port: CONFIG.transferPort });
+    const { host, port } = target;
     if (!host) return;
 
     transferCount++;
@@ -404,7 +410,11 @@ function handleTransfer(data) {
     }
 
     transferTarget = { host, port };
-    log(`[BOT] The server asked the client to transfer to ${host}:${port}. Following it.`);
+    if (target.overridden) {
+        log(`[BOT] Transfer target ${target.advertisedHost}:${target.advertisedPort} overridden -> ${host}:${port}.`);
+    } else {
+        log(`[BOT] The server asked the client to transfer to ${host}:${port}. Following it.`);
+    }
     // The proxy's public ping can be a placeholder; inspect the actual transfer destination too.
     checkTransferTargetVersion(host, port);
 
@@ -535,6 +545,7 @@ function createBotInstance() {
     joinedThisAttempt = false;
     const isTransfer = Boolean(transferTarget);
     const target = transferTarget || { host: CONFIG.host, port: CONFIG.port };
+    activeTransferTarget = isTransfer ? { host: target.host, port: target.port } : null;
     transferTarget = null; // use a transfer address once; reconnects start from the original address again
     try {
         // Follow the @wp2508/minecraft-protocol fork's own transfer example:
@@ -598,7 +609,7 @@ function createBotInstance() {
                     `      Packet body length: ${body.length} bytes`,
                     `      TCP frame length: ${frame.length} bytes`,
                     `      Hex (length prefix + exact serialized packet): ${frame.toString('hex')}`
-                ].join('\\n'));
+                ].join('\n'));
             }
             return originalWritePacketBuffer.call(this, buffer);
         };
@@ -4057,6 +4068,7 @@ function startRuntimeLoops() {
 
 function registerSpawnEvents() {
     bot.once('spawn', () => {
+        activeTransferTarget = null;
         spawned = true;
         obstacleClearer.reset();
         joinedThisAttempt = true;
@@ -4122,6 +4134,20 @@ function registerServerEvents() {
     });
 
     bot.on('error', error => {
+        if (activeTransferTarget && isTransferConnectionFailure(error)) {
+            const failedTarget = activeTransferTarget;
+            reconnectEnabled = false;
+            reconnectOffReason = `the redirected endpoint ${failedTarget.host}:${failedTarget.port} is unreachable from this bot host`;
+            log([
+                `[BOT] Cannot reach transfer destination ${failedTarget.host}:${failedTarget.port} (${error.code || 'connection error'}).`,
+                '      The public entry point redirected the bot, but the redirected TCP endpoint did not accept a connection.',
+                '      This is a network/port reachability problem before Minecraft login, not a version or login-packet error.',
+                '      Check that the transfer target is an externally reachable Java TCP port from Bot-Hosting.',
+                '      If an alternate reachable Java endpoint is provided, set BOT_TRANSFER_HOST and BOT_TRANSFER_PORT.',
+                '      Automatic retries are stopped to avoid repeatedly hitting an unreachable endpoint.'
+            ].join('\n'));
+            return;
+        }
         if (isUnsupportedVersionError(error)) {
             explainUnsupportedVersion();
             return;
@@ -4207,6 +4233,7 @@ function registerServerEvents() {
             log(`[BOT] The connection closed before the bot joined. Handshake trail: ${recentPackets.length ? recentPackets.join(' > ') : '(nothing at all - the host/proxy or the server cut the connection right away)'}`);
         }
         registered = false;
+        activeTransferTarget = null;
         scheduleReconnect();
     });
 }
