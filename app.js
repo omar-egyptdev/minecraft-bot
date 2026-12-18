@@ -1392,6 +1392,7 @@ function resetHelpFollowPath() {
     helpFollowGoal = null;
     helpFollowLastPlanAt = 0;
     helpFollowLookKey = '';
+    Object.assign(helpFollowProgress, createNavigationProgressTracker());
 }
 
 function resetAdventureNavigation() {
@@ -1401,6 +1402,7 @@ function resetAdventureNavigation() {
     adventureNavigationLastPlanAt = 0;
     adventureNavigationLookKey = '';
     adventureNavigationBlockedUntil = 0;
+    Object.assign(adventureNavigationProgress, createNavigationProgressTracker());
 }
 
 async function runAdventureCrafting() {
