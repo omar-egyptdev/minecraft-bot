@@ -174,6 +174,7 @@ let worldExplorerConversationBusy = false;
 let pendingWorldExplorerConversation = null;
 const worldExplorerConversationHistory = new Map();
 let worldExplorerRecoveryCount = 0;
+let worldExplorerHealthPaused = false;
 let worldExplorerJourneyPlanPending = false;
 let worldExplorerJourneyPlanRequestId = 0;
 let lastWorldExplorerConversationAt = 0;
@@ -1384,6 +1385,18 @@ async function autonomousTick() {
     if (consumingItem) return;
 
     if (currentMode === 'world_explorer') {
+        if (Number.isFinite(bot.health) && bot.health <= 6) {
+            if (!worldExplorerHealthPaused) log('[EXPLORER] Health is critical. Pausing the journey until recovery.');
+            worldExplorerHealthPaused = true;
+            if (await maybeAdventureEat()) resetAdventureNavigation();
+            stopAutonomousMovement();
+            return;
+        }
+        if (worldExplorerHealthPaused) {
+            if (Number.isFinite(bot.health) && bot.health < 10) { stopAutonomousMovement(); return; }
+            worldExplorerHealthPaused = false;
+            log('[EXPLORER] Health recovered. Resuming the journey.');
+        }
         if (await maybeAdventureEat()) { resetAdventureNavigation(); stopAutonomousMovement(); return; }
         runWorldExplorerTick();
         return;
@@ -2071,6 +2084,7 @@ function switchBotMode(nextMode, source = 'Owner') {
     lastAdventureExplorationPlanAt = 0;
     lastAdventureExplorationReason = '';
     worldExplorerRecoveryCount = 0;
+    worldExplorerHealthPaused = false;
     resetExploration(adventureExploration);
     resetWorldMemory(adventureWorldMemory);
     resetSafeReturn(adventureSafeReturn);
