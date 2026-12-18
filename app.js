@@ -11,7 +11,8 @@ const readline = require('readline');
 const fs = require('fs');
 const path = require('path');
 const { createRequire } = require('module');
-const { uIOhook, UiohookKey } = require('uiohook-napi');
+const { loadKeyboardHook } = require('./keyboard-hook');
+const { uIOhook, UiohookKey, available: keyboardHookAvailable } = loadKeyboardHook();
 const { createHelpMode, createInventorySnapshot, recommendEquipment, assessSurvival, MemoryStore, planCrafting, inspectCraftingApproval, recommendToolForBlock, recommendToolForTask, createWorldSnapshot, planInventoryOrganization, previewBlueprint, equipBestItem, isExplicitEquipRequest, recommendHelpEquipment, assessItemUse, executeCrafting, isExplicitCraftRequest, moveCommonFoodToHotbar, isExplicitFoodOrganizationRequest, sortInventorySafely, validateBuildEnvironment, placeBlueprintBatch, MAX_BUILD_PLACEMENTS, validateTransferRequest, executeChestTransfer, validateDisposalRequest, disposeInventoryItem, inspectPotionForUse, useApprovedPotion, findSafePath, isWalkable, getLookaheadWaypoint, advanceNavigationPathIndex, getElevationAction, createNavigationProgressTracker, observeNavigationProgress, rememberUnsafeWaypoint, ACTIONS } = require('./help');
 const { createAdventureMode, ADVENTURE_GOALS } = require('./adventure/planner');
 const { scanAdventureResources } = require('./adventure/resources');
@@ -3691,6 +3692,10 @@ function deactivateEmergencyStop(reason = 'Emergency stop released') {
 
 function enableControlMode() {
     if (controlMode) return;
+    if (!keyboardHookAvailable) {
+        log('[CONTROL] Global keyboard input is unavailable on this host. Use console commands such as /stop and /resume instead.');
+        return;
+    }
     if (!spawned || !bot.entity) {
         log('[CONTROL] Bot is not connected.');
         return;
@@ -3764,6 +3769,7 @@ function rotateCamera(direction) {
     Promise.resolve(bot.look(yaw, pitch, true)).catch(() => {});
 }
 
+if (keyboardHookAvailable && uIOhook) {
 uIOhook.on('keydown', event => {
     const keycode = event.keycode;
 
@@ -3830,7 +3836,10 @@ try {
     console.log('[CONTROL] Global keyboard hook started (F8 emergency stop is active).');
 } catch (error) {
     console.log(`[CONTROL] Could not start global keyboard hook: ${error.message}`);
-    console.log('[CONTROL] Console commands remain available; keyboard controls/F8 may not work.');
+    console.log('[CONTROL] Console commands remain available; keyboard controls/F8 are disabled.');
+}
+} else {
+    console.log('[CONTROL] Keyboard module unavailable – using console commands (/stop, /resume, /control is disabled).');
 }
 
 // ============================================
