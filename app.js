@@ -4145,7 +4145,7 @@ function registerServerEvents() {
                 '      Check that the transfer target is an externally reachable Java TCP port from Bot-Hosting.',
                 '      If an alternate reachable Java endpoint is provided, set BOT_TRANSFER_HOST and BOT_TRANSFER_PORT.',
                 '      Automatic retries are stopped to avoid repeatedly hitting an unreachable endpoint.'
-            ].join('\\n'));
+            ].join('\n'));
             return;
         }
         if (isUnsupportedVersionError(error)) {
