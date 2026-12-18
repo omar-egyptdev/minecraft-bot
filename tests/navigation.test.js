@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { findSafePath, getLookaheadWaypoint } = require('../help/navigation');
+const { findSafePath, getLookaheadWaypoint, scanNearbyTerrain, getElevationAction } = require('../help/navigation');
 
 class Vector {
     constructor(x, y, z) { this.x = x; this.y = y; this.z = z; }
@@ -114,4 +114,25 @@ test('recently unsafe waypoints are remembered with a short expiry', () => {
     const result = findSafePath(bot, { x: 4.5, y: 1, z: 0.5 });
     assert.equal(result.ok, true);
     assert.ok(result.path.some(node => node.z !== 0));
+});
+
+
+test('local terrain scan samples a bounded area and reports surfaces and hazards', () => {
+    const bot = makeBot({ hazards: [[1, 1, 0]] });
+    const cache = new Map();
+    const read = (x, y, z) => {
+        const key = [x, y, z].join(',');
+        if (!cache.has(key)) cache.set(key, bot.blockAt(new Vector(x, y, z)));
+        return cache.get(key);
+    };
+    const profile = scanNearbyTerrain(read, { x: 0, y: 1, z: 0 }, 2);
+    assert.equal(profile.sampled, 25);
+    assert.ok(profile.surfaces.stone > 0);
+    assert.ok(profile.hazards > 0);
+});
+
+test('elevation directives jump up, descend without jumping, and ignore level ground', () => {
+    assert.equal(getElevationAction(1, 2), 'jump');
+    assert.equal(getElevationAction(2, 1), 'descend');
+    assert.equal(getElevationAction(1, 1), 'none');
 });
