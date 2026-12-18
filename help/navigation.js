@@ -3,32 +3,96 @@
 const MAX_PATH_NODES = 600;
 const MAX_PATH_DISTANCE = 20;
 const HAZARDS = /(?:lava|water|fire|cactus|magma|campfire|powder_snow|sweet_berry_bush|cobweb|wither_rose|pointed_dripstone)/;
+const TERRAIN_COSTS = [
+    [/soul_sand|soul_soil/, 1.8], [/honey_block/, 1.5],
+    [/ice|packed_ice|blue_ice/, 0.35], [/slime_block/, 0.25],
+    [/farmland|dirt_path/, 0.15], [/leaves/, 0.2]
+];
 
-function keyOf(x, y, z) {
-    return x + ',' + y + ',' + z;
-}
+function keyOf(x, y, z) { return x + ',' + y + ',' + z; }
 
 function isPassable(block) {
-    // Mineflayer marks non-solid plants (grass, ferns, flowers, etc.) as
-    // boundingBox='empty'. They do not occupy the player's collision space.
-    // Keep hazards blocked even when their collision box is empty (e.g. water).
     return Boolean(block && !HAZARDS.test(block.name || '') &&
-        (block.boundingBox === 'empty' ||
-            block.name === 'air' || block.name === 'cave_air' || block.name === 'void_air'));
+        (block.boundingBox === 'empty' || block.name === 'air' ||
+            block.name === 'cave_air' || block.name === 'void_air'));
 }
 
 function isSafeFloor(block) {
     return Boolean(block && block.boundingBox === 'block' && !HAZARDS.test(block.name || ''));
 }
 
+function createBlockReader(bot) {
+    const cache = new Map();
+    const VectorClass = bot?.entity?.position?.constructor;
+    return (x, y, z) => {
+        const key = keyOf(x, y, z);
+        if (cache.has(key)) return cache.get(key);
+        if (typeof bot?.blockAt !== 'function' || typeof VectorClass !== 'function') return null;
+        const block = bot.blockAt(new VectorClass(x, y, z)) || null;
+        cache.set(key, block);
+        return block;
+    };
+}
+
+function isWalkableWith(readBlock, x, y, z) {
+    return isPassable(readBlock(x, y, z)) &&
+        isPassable(readBlock(x, y + 1, z)) &&
+        isSafeFloor(readBlock(x, y - 1, z));
+}
+
 function isWalkable(bot, x, y, z) {
-    if (typeof bot?.blockAt !== 'function') return false;
-    const VectorClass = bot.entity.position.constructor;
-    if (typeof VectorClass !== 'function') return false;
-    const feet = bot.blockAt(new VectorClass(x, y, z));
-    const head = bot.blockAt(new VectorClass(x, y + 1, z));
-    const floor = bot.blockAt(new VectorClass(x, y - 1, z));
-    return isPassable(feet) && isPassable(head) && isSafeFloor(floor);
+    if (!bot?.entity?.position) return false;
+    return isWalkableWith(createBlockReader(bot), x, y, z);
+}
+
+function terrainPenalty(floor) {
+    if (!floor?.name) return 0;
+    for (const [pattern, penalty] of TERRAIN_COSTS) {
+        if (pattern.test(floor.name)) return penalty;
+    }
+    return 0;
+}
+
+class MinHeap {
+    constructor() { this.items = []; }
+    get size() { return this.items.length; }
+    push(value) {
+        const items = this.items;
+        items.push(value);
+        let index = items.length - 1;
+        while (index > 0) {
+            const parent = (index - 1) >> 1;
+            if (items[parent].score <= value.score) break;
+            items[index] = items[parent];
+            index = parent;
+        }
+        items[index] = value;
+    }
+    pop() {
+        const items = this.items;
+        if (!items.length) return null;
+        const first = items[0];
+        const last = items.pop();
+        if (items.length) {
+            let index = 0;
+            while (true) {
+                const left = index * 2 + 1;
+                const right = left + 1;
+                if (left >= items.length) break;
+                const child = right < items.length && items[right].score < items[left].score ? right : left;
+                if (items[child].score >= last.score) break;
+                items[index] = items[child];
+                index = child;
+            }
+            items[index] = last;
+        }
+        return first;
+    }
+}
+
+function heuristic(node, target) {
+    return Math.hypot(node.x + 0.5 - target.x, node.z + 0.5 - target.z) +
+        Math.abs(node.y - target.y) * 0.7;
 }
 
 function findSafePath(bot, targetPosition, options = {}) {
@@ -36,71 +100,65 @@ function findSafePath(bot, targetPosition, options = {}) {
     if (!startPosition || !targetPosition || typeof bot.blockAt !== 'function') {
         return { ok: false, path: [], reason: 'Position or block inspection API is unavailable.' };
     }
-    const maxNodes = Number.isInteger(options.maxNodes) ? Math.max(1, Math.min(options.maxNodes, MAX_PATH_NODES)) : MAX_PATH_NODES;
-    const maxDistance = Number.isFinite(options.maxDistance) ? Math.max(1, Math.min(options.maxDistance, MAX_PATH_DISTANCE)) : MAX_PATH_DISTANCE;
+    const maxNodes = Number.isInteger(options.maxNodes)
+        ? Math.max(1, Math.min(options.maxNodes, MAX_PATH_NODES)) : MAX_PATH_NODES;
+    const maxDistance = Number.isFinite(options.maxDistance)
+        ? Math.max(1, Math.min(options.maxDistance, MAX_PATH_DISTANCE)) : MAX_PATH_DISTANCE;
     const start = { x: Math.floor(startPosition.x), y: Math.floor(startPosition.y), z: Math.floor(startPosition.z) };
-    if (!isWalkable(bot, start.x, start.y, start.z)) {
+    const readBlock = createBlockReader(bot);
+    if (!isWalkableWith(readBlock, start.x, start.y, start.z)) {
         return { ok: false, path: [], reason: 'Current footing is unknown or unsafe.' };
     }
-
-    const target = {
-        x: Number(targetPosition.x),
-        y: Number(targetPosition.y),
-        z: Number(targetPosition.z)
-    };
-    const goalRadius = Number.isFinite(options.goalRadius) ? Math.max(0.25, Math.min(2.5, options.goalRadius)) : 2.5;
+    const target = { x: Number(targetPosition.x), y: Number(targetPosition.y), z: Number(targetPosition.z) };
+    if (![target.x, target.y, target.z].every(Number.isFinite)) {
+        return { ok: false, path: [], reason: 'Target position is invalid.' };
+    }
+    const goalRadius = Number.isFinite(options.goalRadius)
+        ? Math.max(0.25, Math.min(2.5, options.goalRadius)) : 2.5;
     const goalVerticalTolerance = Number.isFinite(options.goalVerticalTolerance)
-        ? Math.max(0, Math.min(1, options.goalVerticalTolerance))
-        : 1;
+        ? Math.max(0, Math.min(1, options.goalVerticalTolerance)) : 1;
     const isGoal = node => Math.abs(node.y - target.y) <= goalVerticalTolerance &&
         Math.hypot(node.x + 0.5 - target.x, node.z + 0.5 - target.z) <= goalRadius;
-    if (isGoal(start)) return { ok: true, path: [], nodesVisited: 0 };
+    if (isGoal(start)) return { ok: true, path: [], nodesVisited: 0, totalCost: 0 };
 
-    const queue = [start];
-    let cursor = 0;
     const startKey = keyOf(start.x, start.y, start.z);
-    const visited = new Set([startKey]);
+    const open = new MinHeap();
+    open.push({ ...start, score: heuristic(start, target) });
+    const costs = new Map([[startKey, 0]]);
     const parents = new Map();
+    const closed = new Set();
     let goal = null;
     let nodesVisited = 0;
 
-    while (cursor < queue.length && nodesVisited < maxNodes) {
-        const current = queue[cursor++];
+    while (open.size && nodesVisited < maxNodes) {
+        const current = open.pop();
+        const currentKey = keyOf(current.x, current.y, current.z);
+        if (closed.has(currentKey)) continue;
+        closed.add(currentKey);
         nodesVisited++;
-        const distance = Math.hypot(current.x - start.x, current.z - start.z);
-        if (distance > maxDistance) continue;
+        if (isGoal(current)) { goal = current; break; }
 
-        const neighbors = [];
         for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
             for (const dy of [0, 1, -1]) {
-                neighbors.push({ x: current.x + dx, y: current.y + dy, z: current.z + dz });
+                const next = { x: current.x + dx, y: current.y + dy, z: current.z + dz };
+                if (Math.hypot(next.x - start.x, next.z - start.z) > maxDistance) continue;
+                const nextKey = keyOf(next.x, next.y, next.z);
+                if (closed.has(nextKey) || !isWalkableWith(readBlock, next.x, next.y, next.z)) continue;
+                const stepCost = 1 + (dy === 0 ? 0 : 0.7) + terrainPenalty(readBlock(next.x, next.y - 1, next.z));
+                const nextCost = costs.get(currentKey) + stepCost;
+                if (nextCost >= (costs.get(nextKey) ?? Infinity)) continue;
+                costs.set(nextKey, nextCost);
+                parents.set(nextKey, currentKey);
+                open.push({ ...next, score: nextCost + heuristic(next, target) });
             }
         }
-        for (const next of neighbors) {
-            const nextKey = keyOf(next.x, next.y, next.z);
-            if (visited.has(nextKey) || Math.hypot(next.x - start.x, next.z - start.z) > maxDistance) continue;
-            if (!isWalkable(bot, next.x, next.y, next.z)) continue;
-            visited.add(nextKey);
-            parents.set(nextKey, keyOf(current.x, current.y, current.z));
-            if (isGoal(next)) {
-                goal = next;
-                break;
-            }
-            queue.push(next);
-        }
-        if (goal) break;
     }
 
-    if (!goal) {
-        return {
-            ok: false,
-            path: [],
-            nodesVisited,
-            reason: nodesVisited >= maxNodes
-                ? 'Safe path search reached its node limit.'
-                : 'No safe walkable path to the owner was found within 20 blocks.'
-        };
-    }
+    if (!goal) return {
+        ok: false, path: [], nodesVisited,
+        reason: nodesVisited >= maxNodes ? 'Safe path search reached its node limit.' :
+            'No safe walkable path to the target was found within the search radius.'
+    };
 
     const path = [];
     let cursorKey = keyOf(goal.x, goal.y, goal.z);
@@ -111,7 +169,26 @@ function findSafePath(bot, targetPosition, options = {}) {
         if (!cursorKey) return { ok: false, path: [], nodesVisited, reason: 'Path reconstruction failed.' };
     }
     path.reverse();
-    return { ok: true, path, nodesVisited };
+    return { ok: true, path, nodesVisited, totalCost: costs.get(keyOf(goal.x, goal.y, goal.z)) };
 }
 
-module.exports = { MAX_PATH_NODES, MAX_PATH_DISTANCE, isPassable, isSafeFloor, isWalkable, findSafePath };
+// Skip intermediate points only on a straight, level segment; never cut corners.
+function getLookaheadWaypoint(path, index, lookAhead = 2) {
+    if (!Array.isArray(path) || !path.length) return null;
+    const start = Math.max(0, Math.min(path.length - 1, Number.isInteger(index) ? index : 0));
+    let selected = path[start];
+    const limit = Math.max(1, Math.min(3, Number.isInteger(lookAhead) ? lookAhead : 2));
+    for (let i = start + 1; i < Math.min(path.length, start + limit); i++) {
+        const candidate = path[i];
+        const dx = candidate.x - selected.x;
+        const dz = candidate.z - selected.z;
+        if ((dx !== 0 && dz !== 0) || candidate.y !== selected.y) break;
+        selected = candidate;
+    }
+    return selected;
+}
+
+module.exports = {
+    MAX_PATH_NODES, MAX_PATH_DISTANCE, isPassable, isSafeFloor,
+    isWalkable, findSafePath, getLookaheadWaypoint
+};
