@@ -7,6 +7,9 @@ const {
     tickPresence,
     playerJoined,
     recordWaypoint,
+    recordFailedWaypoint,
+    getAvoidedWaypoints,
+    notePlayerCount,
     stopWorldExplorer,
     worldExplorerStatus
 } = require('../world-explorer');
@@ -52,4 +55,32 @@ test('leaving World Explorer returns its presence gate to waiting', () => {
     stopWorldExplorer(state, 100);
     assert.equal(state.phase, 'waiting');
     assert.equal(state.nextProbeAt, 5100);
+});
+
+
+test('recent discoveries and failed waypoints survive journey-leg resets and stay bounded', () => {
+    const state = createWorldExplorerState();
+    for (let i = 0; i < 6; i++) {
+        recordWaypoint(state, { x: i * 6, y: 64, z: 0 });
+    }
+    assert.equal(state.waypointsInLeg, 0);
+    assert.equal(getAvoidedWaypoints(state).length, 6);
+    recordFailedWaypoint(state, { x: 40, y: 64, z: 2 });
+    assert.equal(getAvoidedWaypoints(state).length, 7);
+    for (let i = 0; i < 80; i++) recordWaypoint(state, { x: 100 + i, y: 64, z: 0 });
+    assert.equal(state.visitedWaypoints.length, 64);
+    assert.equal(state.failedWaypoints.length, 1);
+});
+
+test('player population changes schedule a fresh empty-server check without interrupting an active journey', () => {
+    const state = createWorldExplorerState({ retryDelayMs: 5000 });
+    assert.equal(notePlayerCount(state, 2, 1000).becameEmpty, false);
+    const empty = notePlayerCount(state, 0, 2000);
+    assert.equal(empty.becameEmpty, true);
+    assert.equal(state.nextProbeAt, 7000);
+    state.phase = 'exploring';
+    notePlayerCount(state, 1, 8000);
+    const leftAgain = notePlayerCount(state, 0, 9000);
+    assert.equal(leftAgain.becameEmpty, true);
+    assert.equal(state.phase, 'exploring');
 });
