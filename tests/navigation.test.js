@@ -49,7 +49,7 @@ test('safe path finder walks through non-solid grass and plants', () => {
         { name: 'tall_grass', positions: [[2, 1, 0], [2, 2, 0]] },
         { name: 'fern', positions: [[3, 1, 0]] }
     ] });
-    const result = findSafePath(bot, { x: 4.5, y: 1, z: 0.5 });
+    const result = findSafePath(bot, { x: 4.5, y: 1, z: 0.5 }, { goalRadius: 0.35, goalVerticalTolerance: 0.55 });
     assert.equal(result.ok, true);
     assert.deepEqual(result.path.map(node => node.x), [1, 2, 3, 4]);
     assert.ok(result.path.every(node => node.z === 0));
