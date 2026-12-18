@@ -177,12 +177,16 @@ function getLookaheadWaypoint(path, index, lookAhead = 2) {
     if (!Array.isArray(path) || !path.length) return null;
     const start = Math.max(0, Math.min(path.length - 1, Number.isInteger(index) ? index : 0));
     let selected = path[start];
+    const first = path[start + 1];
+    if (!first || first.y !== selected.y) return selected;
+    const directionX = Math.sign(first.x - selected.x);
+    const directionZ = Math.sign(first.z - selected.z);
     const limit = Math.max(1, Math.min(3, Number.isInteger(lookAhead) ? lookAhead : 2));
     for (let i = start + 1; i < Math.min(path.length, start + limit); i++) {
         const candidate = path[i];
-        const dx = candidate.x - selected.x;
-        const dz = candidate.z - selected.z;
-        if ((dx !== 0 && dz !== 0) || candidate.y !== selected.y) break;
+        if (candidate.y !== selected.y ||
+            Math.sign(candidate.x - selected.x) !== directionX ||
+            Math.sign(candidate.z - selected.z) !== directionZ) break;
         selected = candidate;
     }
     return selected;
