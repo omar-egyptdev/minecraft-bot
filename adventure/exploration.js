@@ -4,7 +4,6 @@ const { findSafePath, isWalkable } = require('../help/navigation');
 
 const DEFAULT_RADIUS = 16;
 const MAX_RADIUS = 20;
-const MAX_CANDIDATES = OFFSETS.length;
 // Keep the first eight indices stable: the AI compass mapping uses them.
 const OFFSETS = Object.freeze([
     [6, 0], [-6, 0], [0, 6], [0, -6],
@@ -12,6 +11,7 @@ const OFFSETS = Object.freeze([
     [3, 0], [-3, 0], [0, 3], [0, -3],
     [12, 0], [-12, 0], [0, 12], [0, -12]
 ]);
+const MAX_CANDIDATES = OFFSETS.length;
 
 function clampRadius(value) {
     return Number.isFinite(value) ? Math.max(8, Math.min(MAX_RADIUS, Math.floor(value))) : DEFAULT_RADIUS;
