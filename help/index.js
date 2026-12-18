@@ -15,7 +15,7 @@ const { assessItemUse } = require('./itemAdvisor');
 const { inspectPotionEffects, inspectPotionForUse, useApprovedPotion } = require('./potions');
 const { findNearbyContainer, validateTransferRequest, executeChestTransfer } = require('./storage');
 const { validateDisposalRequest, disposeInventoryItem } = require('./disposal');
-const { findSafePath, isWalkable, getLookaheadWaypoint, scanNearbyTerrain, getElevationAction, createNavigationProgressTracker, observeNavigationProgress, rememberUnsafeWaypoint } = require('./navigation');
+const { findSafePath, isWalkable, getLookaheadWaypoint, advanceNavigationPathIndex, scanNearbyTerrain, getElevationAction, createNavigationProgressTracker, observeNavigationProgress, rememberUnsafeWaypoint } = require('./navigation');
 const { validateBuildEnvironment, placeBlueprintBatch, MAX_BUILD_PLACEMENTS } = require('./build');
 const { equipBestItem, DESTINATION_BY_ROLE, isExplicitEquipRequest, recommendHelpEquipment } = require('./equipment');
 
@@ -73,6 +73,7 @@ module.exports = {
     findSafePath,
     isWalkable,
     getLookaheadWaypoint,
+    advanceNavigationPathIndex,
     scanNearbyTerrain,
     getElevationAction,
     createNavigationProgressTracker,
