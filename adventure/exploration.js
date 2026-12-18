@@ -4,10 +4,13 @@ const { findSafePath, isWalkable } = require('../help/navigation');
 
 const DEFAULT_RADIUS = 16;
 const MAX_RADIUS = 20;
-const MAX_CANDIDATES = 8;
+const MAX_CANDIDATES = OFFSETS.length;
+// Keep the first eight indices stable: the AI compass mapping uses them.
 const OFFSETS = Object.freeze([
     [6, 0], [-6, 0], [0, 6], [0, -6],
-    [8, 8], [8, -8], [-8, 8], [-8, -8]
+    [8, 8], [8, -8], [-8, 8], [-8, -8],
+    [3, 0], [-3, 0], [0, 3], [0, -3],
+    [12, 0], [-12, 0], [0, 12], [0, -12]
 ]);
 
 function clampRadius(value) {
@@ -105,12 +108,10 @@ function planExplorationTarget(bot, state, options = {}) {
         if (!route.ok || !Array.isArray(route.path) ||
             route.path.some(point => !withinRadius(point, state.anchor, state.radius)) ||
             !withinRadius(candidate, state.anchor, state.radius)) {
-            state.failed.push(positionKey(candidate));
-            return {
-                ok: false,
-                reason: route.reason || 'The route would leave the configured exploration boundary.',
-                nodesVisited: route.nodesVisited || 0
-            };
+            // One unreachable candidate must not prevent trying the remaining
+            // safe candidates in this survey. Remember it and continue.
+            if (!state.failed.includes(positionKey(candidate))) state.failed.push(positionKey(candidate));
+            continue;
         }
 
         const target = {
