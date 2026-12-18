@@ -1385,7 +1385,7 @@ function runWorldExplorerTick() {
         Date.now() - lastAdventureExplorationPlanAt >= 4000) {
         const plan = planExplorationTarget(bot, adventureExploration, { maxDistance: 20, maxNodes: 600, avoidPositions: getWorldExplorerAvoidedWaypoints(worldExplorer) });
         lastAdventureExplorationPlanAt = Date.now();
-        if (plan.ok) { latestAdventureExplorationTarget = plan.target; log('[EXPLORER] Journey waypoint selected ' + plan.target.distance + ' blocks away.'); }
+        if (plan.ok) { lastAdventureExplorationReason = ''; latestAdventureExplorationTarget = plan.target; log('[EXPLORER] Journey waypoint selected ' + plan.target.distance + ' blocks away.'); }
         else if (plan.exhausted) {
             // Do not reset the same anchor and immediately repeat the same failed survey.
             // Keep the bounded history intact and retry at a low frequency in case chunks load
