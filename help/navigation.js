@@ -224,6 +224,21 @@ function findSafePath(bot, targetPosition, options = {}) {
     return { ok: true, path, nodesVisited, totalCost: costs.get(keyOf(goal.x, goal.y, goal.z)), terrain: terrainProfile };
 }
 
+// Advance through waypoints as the bot passes them, including points skipped by lookahead steering.
+function advanceNavigationPathIndex(path, index, position, radius = 0.8, verticalTolerance = 0.55) {
+    if (!Array.isArray(path) || !position || ![position.x, position.y, position.z].every(Number.isFinite)) return index;
+    let nextIndex = Math.max(0, Math.min(path.length, Number.isInteger(index) ? index : 0));
+    const safeRadius = Number.isFinite(radius) ? Math.max(0.2, Math.min(1.5, radius)) : 0.8;
+    const safeVerticalTolerance = Number.isFinite(verticalTolerance) ? Math.max(0, Math.min(1.5, verticalTolerance)) : 0.55;
+    while (nextIndex < path.length) {
+        const waypoint = path[nextIndex];
+        const horizontalDistance = Math.hypot(position.x - (waypoint.x + 0.5), position.z - (waypoint.z + 0.5));
+        if (horizontalDistance >= safeRadius || Math.abs(position.y - waypoint.y) >= safeVerticalTolerance) break;
+        nextIndex++;
+    }
+    return nextIndex;
+}
+
 // Skip intermediate points only on a straight, level segment; never cut corners.
 function getLookaheadWaypoint(path, index, lookAhead = 2) {
     if (!Array.isArray(path) || !path.length) return null;
@@ -285,7 +300,7 @@ function observeNavigationProgress(tracker, position, now = Date.now()) {
 
 module.exports = {
     MAX_PATH_NODES, MAX_PATH_DISTANCE, isPassable, isSafeFloor,
-    isWalkable, findSafePath, getLookaheadWaypoint, scanNearbyTerrain, getElevationAction,
+    isWalkable, findSafePath, getLookaheadWaypoint, advanceNavigationPathIndex, scanNearbyTerrain, getElevationAction,
     createNavigationProgressTracker, observeNavigationProgress,
     rememberUnsafeWaypoint
 };
