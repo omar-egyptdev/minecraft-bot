@@ -293,6 +293,13 @@ test('World Explorer suppresses duplicate chat and describes its real movement s
     assert.match(app, /never claim to be walking, admiring scenery, seeing a biome/);
 });
 
+test('World Explorer answers stuck and waypoint questions from actual navigation state', () => {
+    assert.match(app, /Status questions must use observed navigation state/);
+    assert.match(app, /stuck\|cant move\|cannot move\|no\\s\+\(\?:safe\\s\+\)\?waypoints\?/);
+    assert.match(app, /You are right: I am waiting for a safe route, so I am not moving yet/);
+    assert.match(app, /I have a safe waypoint selected and am following its validated route/);
+});
+
 test('World Explorer does not spin on an exhausted survey', () => {
     assert.match(app, /worldExplorerSurveyRetryAt = Date\.now\(\) \+ 15000/);
     assert.match(app, /No reachable unexplored waypoint is available nearby/);
