@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { findSafePath } = require('../help/navigation');
+const { findSafePath, getLookaheadWaypoint } = require('../help/navigation');
 
 class Vector {
     constructor(x, y, z) { this.x = x; this.y = y; this.z = z; }
@@ -73,4 +73,21 @@ test('safe path finder refuses hazards and unknown block states', () => {
     const unknown = makeBot({ unknown: [[0, 1, 0], [0, 2, 0]] });
     const unknownResult = findSafePath(unknown, { x: 4.5, y: 1, z: 0.5 });
     assert.equal(unknownResult.ok, false);
+});
+
+
+test('weighted A* reports bounded search work and a route cost', () => {
+    const result = findSafePath(makeBot(), { x: 8.5, y: 1, z: 0.5 });
+    assert.equal(result.ok, true);
+    assert.ok(result.nodesVisited <= 600);
+    assert.ok(result.totalCost >= result.path.length);
+});
+
+test('lookahead skips points only along a straight level segment', () => {
+    const straight = [{ x: 1, y: 1, z: 0 }, { x: 2, y: 1, z: 0 }, { x: 3, y: 1, z: 0 }];
+    assert.equal(getLookaheadWaypoint(straight, 0, 3), straight[2]);
+    const corner = [...straight, { x: 3, y: 1, z: 1 }];
+    assert.equal(getLookaheadWaypoint(corner, 0, 3), straight[2]);
+    const stepped = [{ x: 1, y: 1, z: 0 }, { x: 2, y: 2, z: 0 }];
+    assert.equal(getLookaheadWaypoint(stepped, 0, 2), stepped[0]);
 });
