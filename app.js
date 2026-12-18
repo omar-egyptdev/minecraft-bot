@@ -1278,14 +1278,6 @@ function sendWorldExplorerChat(message) {
 async function runWorldExplorerConversation(sender, message = '', kind = 'chat') {
     if (currentMode !== 'world_explorer' || !spawned || emergencyStopped || !sender) return;
     const playerKey = sender.toLowerCase();
-    if (kind === 'chat') {
-        const normalizedMessage = String(message).toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 240);
-        const previousMessage = worldExplorerRecentMessages.get(playerKey);
-        const now = Date.now();
-        if (normalizedMessage && previousMessage?.text === normalizedMessage && now - previousMessage.at < 15000) return;
-        worldExplorerRecentMessages.set(playerKey, { text: normalizedMessage, at: now });
-        while (worldExplorerRecentMessages.size > 64) worldExplorerRecentMessages.delete(worldExplorerRecentMessages.keys().next().value);
-    }
     if (worldExplorerConversationBusy) { pendingWorldExplorerConversation = { sender, message, kind }; return; }
     const cooldown = 3000 - (Date.now() - lastWorldExplorerConversationAt);
     if (cooldown > 0) {
@@ -1297,6 +1289,14 @@ async function runWorldExplorerConversation(sender, message = '', kind = 'chat')
             }
         }, cooldown);
         return;
+    }
+    if (kind === 'chat') {
+        const normalizedMessage = String(message).toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 240);
+        const previousMessage = worldExplorerRecentMessages.get(playerKey);
+        const now = Date.now();
+        if (normalizedMessage && previousMessage?.text === normalizedMessage && now - previousMessage.at < 15000) return;
+        worldExplorerRecentMessages.set(playerKey, { text: normalizedMessage, at: now });
+        while (worldExplorerRecentMessages.size > 64) worldExplorerRecentMessages.delete(worldExplorerRecentMessages.keys().next().value);
     }
     worldExplorerConversationBusy = true;
     lastWorldExplorerConversationAt = Date.now();
