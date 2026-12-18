@@ -39,7 +39,7 @@ test('Adventure Mode is isolated from Fight Mode and keeps Help Mode separate', 
     assert.match(app, /if \(currentMode === 'adventure'\) \{[\s\S]{0,2400}ADVENTURE_GOALS/);
     assert.match(app, /if \(currentMode === 'adventure' \|\| currentMode === 'world_explorer'\) \{\s*return \{ ok: false, message: 'Attacking is disabled in this peaceful exploration mode/);
     assert.match(app, /if \(currentMode === 'adventure' \|\| currentMode === 'world_explorer'\) return \{ ok: false, message: 'Ender pearl use is disabled in peaceful exploration modes/);
-    assert.match(app, /if \(currentMode === 'help' \|\| currentMode === 'adventure' \|\| emergencyStopped/);
+    assert.match(app, /if \(currentMode === 'help' \|\| currentMode === 'adventure' \|\| currentMode === 'world_explorer' \|\| emergencyStopped/);
     assert.match(app, /async function runAiRequest\(reason, ownerMessage = null\) \{\s*if \(currentMode === 'adventure'/);
 });
 
