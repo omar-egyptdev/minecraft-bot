@@ -39,10 +39,13 @@ function createBlockReader(bot) {
 
 function rememberUnsafeWaypoint(x, y, z, now = Date.now()) {
     const key = keyOf(x, y, z);
-    RECENTLY_BLOCKED.set(key, now);
     for (const [entry, at] of RECENTLY_BLOCKED) {
-        if (now - at > BLOCKED_MEMORY_TTL_MS || RECENTLY_BLOCKED.size > MAX_BLOCKED_MEMORY) RECENTLY_BLOCKED.delete(entry);
-        if (RECENTLY_BLOCKED.size <= MAX_BLOCKED_MEMORY && now - at <= BLOCKED_MEMORY_TTL_MS) break;
+        if (now - at > BLOCKED_MEMORY_TTL_MS) RECENTLY_BLOCKED.delete(entry);
+    }
+    RECENTLY_BLOCKED.delete(key);
+    RECENTLY_BLOCKED.set(key, now);
+    while (RECENTLY_BLOCKED.size > MAX_BLOCKED_MEMORY) {
+        RECENTLY_BLOCKED.delete(RECENTLY_BLOCKED.keys().next().value);
     }
 }
 
