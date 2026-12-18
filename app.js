@@ -1711,6 +1711,7 @@ function runAdventureNavigation(targets, options = {}) {
     if (progress.recovered) {
         stopAutonomousMovement();
         resetAdventureNavigation();
+        if (typeof options.onRecoveryComplete === 'function') options.onRecoveryComplete();
         return true;
     }
     if (adventureNavigationBlockedUntil > now) {
