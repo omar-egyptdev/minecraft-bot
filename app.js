@@ -609,7 +609,7 @@ function createBotInstance() {
                     `      Packet body length: ${body.length} bytes`,
                     `      TCP frame length: ${frame.length} bytes`,
                     `      Hex (length prefix + exact serialized packet): ${frame.toString('hex')}`
-                ].join('\\n'));
+                ].join('\n'));
             }
             return originalWritePacketBuffer.call(this, buffer);
         };
