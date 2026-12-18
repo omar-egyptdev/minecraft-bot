@@ -9,7 +9,11 @@ const OFFSETS = Object.freeze([
     [6, 0], [-6, 0], [0, 6], [0, -6],
     [8, 8], [8, -8], [-8, 8], [-8, -8],
     [3, 0], [-3, 0], [0, 3], [0, -3],
-    [12, 0], [-12, 0], [0, 12], [0, -12]
+    [12, 0], [-12, 0], [0, 12], [0, -12],
+    // The original survey stopped at 12 blocks despite allowing a 20-block radius.
+    // These outer-ring candidates let the bot find a way around nearby obstructions.
+    [16, 0], [-16, 0], [0, 16], [0, -16],
+    [14, 14], [14, -14], [-14, 14], [-14, -14]
 ]);
 const MAX_CANDIDATES = OFFSETS.length;
 
