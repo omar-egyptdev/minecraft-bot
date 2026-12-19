@@ -147,10 +147,10 @@ async function gatherAdventureResource(bot, target, options = {}) {
         const inventory = createInventorySnapshot(bot);
         const bestPickaxe = inventory.items.filter(item => item.name.endsWith('_pickaxe'))
             .sort((a,b) => {
-                const rank = name => name.startsWith('netherite_') ? 3 : name.startsWith('diamond_') ? 2 : name.startsWith('iron_') ? 1 : name.startsWith('stone_') ? 1 : name.startsWith('wooden_') ? 0.5 : 0;
+                const rank = name => name.startsWith('netherite_') ? 4 : name.startsWith('diamond_') ? 3 : name.startsWith('iron_') ? 2 : name.startsWith('stone_') ? 1 : name.startsWith('wooden_') ? 0.5 : 0;
                 return rank(b.name) - rank(a.name);
             })[0];
-        const pickRank = bestPickaxe ? (bestPickaxe.name.startsWith('netherite_') ? 3 : bestPickaxe.name.startsWith('diamond_') ? 2 : bestPickaxe.name.startsWith('iron_') ? 1 : bestPickaxe.name.startsWith('stone_') ? 1 : bestPickaxe.name.startsWith('wooden_') ? 0.5 : 0) : 0;
+        const pickRank = bestPickaxe ? (bestPickaxe.name.startsWith('netherite_') ? 4 : bestPickaxe.name.startsWith('diamond_') ? 3 : bestPickaxe.name.startsWith('iron_') ? 2 : bestPickaxe.name.startsWith('stone_') ? 1 : bestPickaxe.name.startsWith('wooden_') ? 0.5 : 0) : 0;
         if (!bestPickaxe || pickRank < ORE_TOOL_RANK[block.name]) {
             return { ok: false, verified: false, reason: `A pickaxe of tier ${ORE_TOOL_RANK[block.name]} or higher is required; refusing to destroy this block without its drop.` };
         }
