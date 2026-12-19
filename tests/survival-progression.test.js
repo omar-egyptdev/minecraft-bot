@@ -112,7 +112,7 @@ test('mining refuses diamond ore when the inventory has no iron-tier pickaxe', a
     const bot = {
         entity: { position: new Vec(0,64,0) },
         inventory: { slots },
-        blockAt: () => ({ name: 'diamond_ore', diggable: true }),
+        blockAt: pos => pos.x === 1 && pos.y === 64 && pos.z === 0 ? ({ name: 'diamond_ore', diggable: true }) : ({ name: 'air', diggable: true }),
         equip: async item => { bot.heldItem = item; },
         dig: async () => { digs++; },
         setQuickBarSlot: () => {}
@@ -133,7 +133,7 @@ test('mining verifies an iron ore drop after equipping a stone pickaxe', async (
     const bot = {
         entity: { position: new Vec(0,64,0) },
         inventory: { slots },
-        blockAt: () => ({ name: 'iron_ore', diggable: true }),
+        blockAt: pos => pos.x === 1 && pos.y === 64 && pos.z === 0 ? ({ name: 'iron_ore', diggable: true }) : ({ name: 'air', diggable: true }),
         equip: async item => { bot.heldItem = item; },
         dig: async () => { slots[10] = { name: 'raw_iron', count: 1, type: 2 }; },
         setQuickBarSlot: () => {}
