@@ -71,6 +71,13 @@ function planExplorationTarget(bot, state, options = {}) {
         .filter(position => position && [position.x, position.y, position.z].every(Number.isFinite))
         .map(position => Math.floor(position.x) + ',' + Math.floor(position.z)));
 
+    // A failed start-footing check is a transient navigation blocker, not proof
+    // that every candidate in the survey has been visited or ruled out.
+    const start = bot.entity.position;
+    if (!isWalkable(bot, Math.floor(start.x), Math.floor(start.y), Math.floor(start.z))) {
+        return { ok: false, exhausted: false, reason: 'Current footing is unknown or unsafe; waiting for a safe starting position.' };
+    }
+
     for (let attempt = 0; attempt < MAX_CANDIDATES; attempt++) {
         const index = state.cursor % MAX_CANDIDATES;
         state.cursor = (index + 1) % MAX_CANDIDATES;

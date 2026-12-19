@@ -314,3 +314,20 @@ test('controlMode is initialized before World Explorer memory loading can log', 
     assert.ok(controlModeDeclaration < memoryLoadCall,
         'log() reads controlMode while loading persisted World Explorer memory');
 });
+
+
+test('Adventure Mode owner chat uses AI conversation instead of the obsolete placeholder', () => {
+    assert.match(app, /runAdventureOwnerConversation\(content\)/);
+    assert.doesNotMatch(app, /gathering actions will arrive in later stages/);
+    assert.match(app, /async function runAdventureOwnerConversation\(message\)/);
+});
+
+test('owner follow commands tolerate natural phrasing and repeated final letters', () => {
+    assert.ok(app.includes(String.raw`if (lower === 'follow' || /\bfollow\s+me+\b/i.test(content)) {`));
+});
+
+test('exploration does not exhaust every waypoint when the current footing is unsafe', () => {
+    const exploration = fs.readFileSync(path.join(__dirname, '..', 'adventure', 'exploration.js'), 'utf8');
+    assert.match(exploration, /Current footing is unknown or unsafe; waiting for a safe starting position/);
+    assert.match(exploration, /exhausted: false/);
+});

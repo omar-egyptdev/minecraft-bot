@@ -3549,6 +3549,31 @@ function sendOwnerMessage(message) {
     }
 }
 
+async function runAdventureOwnerConversation(message) {
+    if (!AI_ENABLED) {
+        sendOwnerMessage('I am in Adventure Mode. Use "follow me" to follow you, or "adventure status" for my live goal.');
+        return;
+    }
+    try {
+        const state = getGameState();
+        const response = await callCloudflareAI([
+            {
+                role: 'system',
+                content: 'You are the owner\'s Minecraft companion in Adventure Mode. Reply naturally in one short sentence. You may discuss the live game state supplied by the owner, but do not claim to have moved, gathered, crafted, fought, or changed modes unless the state confirms it. Never request credentials or issue server commands. The owner controls explicit mode and movement commands.'
+            },
+            {
+                role: 'user',
+                content: 'Owner says: ' + String(message).slice(0, 300) + '\nLive game state: ' + JSON.stringify(state).slice(0, 5000)
+            }
+        ], false);
+        const reply = typeof response?.content === 'string' ? response.content.trim() : '';
+        sendOwnerMessage(reply || 'I am here. Ask me to follow you or check adventure status.');
+    } catch (error) {
+        log('[ADVENTURE] Owner conversation failed: ' + error.message);
+        sendOwnerMessage('I am here. I can follow you or report my current adventure status.');
+    }
+}
+
 function handleOwnerMessage(message) {
     const content = String(message || '').trim();
     if (!content || content.length > 500) return;
@@ -3612,7 +3637,7 @@ function handleOwnerMessage(message) {
         );
         return;
     }
-    if (lower === 'follow me' || lower === 'follow') {
+    if (lower === 'follow' || /\bfollow\s+me+\b/i.test(content)) {
         if (currentMode === 'help') {
             sendOwnerMessage('Owner-follow navigation is not enabled in Help Mode yet.');
             return;
@@ -3682,7 +3707,7 @@ function handleOwnerMessage(message) {
     }
 
     if (currentMode === 'adventure') {
-        sendOwnerMessage('Adventure Mode planning is deterministic for now. Use follow, stay, around, survival, or adventure status; gathering actions will arrive in later stages.');
+        runAdventureOwnerConversation(content);
         return;
     }
 
