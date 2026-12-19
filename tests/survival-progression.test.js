@@ -177,3 +177,21 @@ test('smelting batch size respects the amount of fuel available', () => {
     const plan = planSmelting(bot);
     assert.equal(plan.count, 1);
 });
+
+
+test('exposed mining accepts safe cave-air faces but rejects fluid and nearby mobs', () => {
+    const { exposedMiningBlock } = require('../adventure/resources');
+    class Vec { constructor(x,y,z){this.x=x;this.y=y;this.z=z;} }
+    const target = { x: 2, y: 64, z: 2 };
+    const makeExposureBot = (adjacentName, entities = {}) => ({
+        entity: { position: new Vec(0,64,0) },
+        entities,
+        blockAt: position => position.x === 3 && position.y === 64 && position.z === 2
+            ? ({ name: adjacentName }) : ({ name: 'stone' })
+    });
+    assert.equal(exposedMiningBlock(makeExposureBot('cave_air'), target), true);
+    assert.equal(exposedMiningBlock(makeExposureBot('water'), target), false);
+    assert.equal(exposedMiningBlock(makeExposureBot('air', {
+        zombie: { type: 'mob', position: new Vec(3,64,2) }
+    }), target), false);
+});
