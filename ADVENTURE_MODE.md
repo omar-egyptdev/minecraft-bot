@@ -25,7 +25,7 @@ Adventure Mode scans a bounded local radius every five seconds. It recognizes:
 - Mature carrots, potatoes, and beetroot crops with safe adjacent standing positions.
 - Exposed stone, coal, iron, copper, gold, redstone, lapis, diamond, and emerald ore blocks with safe adjacent standing positions.
 
-Mining candidates must be exposed to air or water; the bot does not dig blind tunnels or downwards to reach a resource. The existing safe pathfinder validates each route and each waypoint. Resource scans are discovery only; the separate executor rechecks the exact block and inventory immediately before mining.
+Mining candidates must be exposed to dry air and not adjacent to water or lava; the bot does not dig blind tunnels or downwards to reach a resource. The existing safe pathfinder validates each route and each waypoint. Resource scans are discovery only; the separate executor rechecks the exact block and inventory immediately before mining.
 
 ## Autonomous survival and progression
 
