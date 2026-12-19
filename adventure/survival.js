@@ -48,6 +48,7 @@ function planSurvivalResourceNeed(bot, resources = {}) {
     const ironPick = bestPickaxeRank(items) >= 2;
     const cobble = count(items, 'cobblestone');
     const rawIron = count(items, 'raw_iron');
+    const rawSmeltables = rawIron + count(items, 'raw_gold') + count(items, 'raw_copper');
     const iron = count(items, 'iron_ingot');
     const diamonds = count(items, 'diamond');
     const coal = count(items, 'coal') + count(items, 'charcoal');
@@ -68,14 +69,14 @@ function planSurvivalResourceNeed(bot, resources = {}) {
     }
     const furnaceReady = has('furnace') || Boolean(findNearbyBlock(bot, 'furnace', 5));
     const sparePlanks = items.filter(item => /_planks$/.test(item.name)).reduce((n,item)=>n+item.count,0);
-    if (rawIron > 0 && furnaceReady && (coal > 0 || sparePlanks > 0)) {
+    if (rawSmeltables > 0 && furnaceReady && (coal > 0 || sparePlanks > 0)) {
         return { action: 'smelt', reason: 'Raw iron is ready for furnace processing.' };
     }
-    if (rawIron > 0 && furnaceReady && coal === 0 && sparePlanks === 0) {
+    if (rawSmeltables > 0 && furnaceReady && coal === 0 && sparePlanks === 0) {
         const coalOre = nearest(mining, item => item.block === 'coal_ore' || item.block === 'deepslate_coal_ore');
         return coalOre.length ? { action: 'gather', kind: 'mining', targets: coalOre, reason: 'Gather coal to fuel the furnace.' } : { action: 'explore', reason: 'Searching for exposed coal to fuel iron smelting.' };
     }
-    if (rawIron > 0 && !furnaceReady && cobble < 8) {
+    if (rawSmeltables > 0 && !furnaceReady && cobble < 8) {
         const target = nearest(mining, item => item.block === 'stone');
         return target.length ? { action: 'gather', kind: 'mining', targets: target, reason: 'Collect cobblestone to craft a furnace for the raw iron.' } : { action: 'explore', reason: 'Searching for exposed stone to craft a furnace.' };
     }
