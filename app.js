@@ -1814,7 +1814,10 @@ async function runAutonomousSurvivalStep() {
 
     // World Explorer owns its own journey; it may perform bounded survival work
     // between waypoint legs. Adventure's planner handles crafting at its priority.
-    if (currentMode === 'world_explorer' && latestAdventureCraftingPlan?.actionable &&
+    const adventureResourceTargetMissing = currentMode === 'adventure' &&
+        ((latestAdventurePlan?.goal === ADVENTURE_GOALS.GET_WOOD && !latestAdventureResources?.wood?.length) ||
+         (latestAdventurePlan?.goal === ADVENTURE_GOALS.GET_FOOD && !latestAdventureResources?.food?.length));
+    if ((currentMode === 'world_explorer' || adventureResourceTargetMissing) && latestAdventureCraftingPlan?.actionable &&
         !adventureCraftingBusy && now >= adventureCraftingRetryAt) {
         await runAdventureCrafting();
         return true;
