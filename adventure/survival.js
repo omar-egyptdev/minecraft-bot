@@ -68,7 +68,6 @@ function planSurvivalResourceNeed(bot, resources = {}) {
         const target = nearest(mining, item => item.block === 'stone');
         return target.length ? { action: 'gather', kind: 'mining', targets: target, reason: 'Collect cobblestone for a furnace.' } : { action: 'explore', reason: 'Searching for exposed stone to craft a furnace.' };
     }
-    const furnaceReady = has('furnace') || Boolean(findNearbyBlock(bot, 'furnace', 5));
     const sparePlanks = items.filter(item => /_planks$/.test(item.name)).reduce((n,item)=>n+item.count,0);
     if (rawSmeltables > 0 && furnaceReady && (coal > 0 || sparePlanks > 0)) {
         return { action: 'smelt', reason: 'Raw iron is ready for furnace processing.' };
