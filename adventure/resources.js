@@ -54,9 +54,11 @@ function scanMiningResources(bot, options = {}) {
     const radius = Number.isFinite(options.maxDistance) ? Math.max(4, Math.min(16, options.maxDistance)) : 10;
     const maxTargets = Number.isInteger(options.maxTargets) ? Math.max(1, Math.min(8, options.maxTargets)) : 5;
     const groups = [
-        ['stone', 'coal_ore', 'deepslate_coal_ore'],
-        ['iron_ore', 'deepslate_iron_ore', 'copper_ore', 'deepslate_copper_ore', 'gold_ore', 'deepslate_gold_ore', 'redstone_ore', 'deepslate_redstone_ore', 'lapis_ore', 'deepslate_lapis_ore'],
-        ['diamond_ore', 'deepslate_diamond_ore', 'emerald_ore', 'deepslate_emerald_ore']
+        ['stone'],
+        ['coal_ore', 'deepslate_coal_ore'],
+        ['iron_ore', 'deepslate_iron_ore'],
+        ['diamond_ore', 'deepslate_diamond_ore'],
+        ['copper_ore', 'deepslate_copper_ore', 'gold_ore', 'deepslate_gold_ore', 'redstone_ore', 'deepslate_redstone_ore', 'lapis_ore', 'deepslate_lapis_ore', 'emerald_ore', 'deepslate_emerald_ore']
     ];
     const perGroup = Math.max(1, Math.ceil(maxTargets / groups.length));
     const result = [];
