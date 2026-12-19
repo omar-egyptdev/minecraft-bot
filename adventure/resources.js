@@ -26,12 +26,12 @@ const MINING_BLOCKS = Object.freeze([
     'emerald_ore', 'deepslate_emerald_ore'
 ]);
 const ORE_TOOL_RANK = Object.freeze({
-    coal_ore: 1, deepslate_coal_ore: 1, stone: 1,
-    iron_ore: 2, deepslate_iron_ore: 2, copper_ore: 2, deepslate_copper_ore: 2,
-    gold_ore: 2, deepslate_gold_ore: 2, redstone_ore: 2, deepslate_redstone_ore: 2,
-    lapis_ore: 2, deepslate_lapis_ore: 2,
-    diamond_ore: 3, deepslate_diamond_ore: 3,
-    emerald_ore: 3, deepslate_emerald_ore: 3
+    coal_ore: 0.5, deepslate_coal_ore: 0.5, stone: 0.5,
+    iron_ore: 1, deepslate_iron_ore: 1, copper_ore: 1, deepslate_copper_ore: 1,
+    gold_ore: 1, deepslate_gold_ore: 1, redstone_ore: 1, deepslate_redstone_ore: 1,
+    lapis_ore: 1, deepslate_lapis_ore: 1,
+    diamond_ore: 2, deepslate_diamond_ore: 2,
+    emerald_ore: 2, deepslate_emerald_ore: 2
 });
 function exposedMiningBlock(bot, position) {
     const sides = [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
