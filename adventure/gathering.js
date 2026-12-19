@@ -128,6 +128,7 @@ async function gatherAdventureResource(bot, target, options = {}) {
     }
 
     let expectedDrop;
+    let equippedTool = null;
     if (target.kind === 'mining') {
         if (!Object.hasOwn(ORE_TOOL_RANK, block.name)) return { ok: false, verified: false, reason: 'Block is not an approved exposed mining target.' };
         const drops = {
@@ -188,7 +189,6 @@ async function gatherAdventureResource(bot, target, options = {}) {
 
     let previousSlot = Number.isInteger(bot.quickBarSlot) ? bot.quickBarSlot : 0;
     const previousHeld = bot.heldItem || null;
-    let equippedTool = null;
     if (target.kind === 'wood') {
         const inventory = createInventorySnapshot(bot);
         const axe = inventory.items
