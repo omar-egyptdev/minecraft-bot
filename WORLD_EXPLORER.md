@@ -22,7 +22,7 @@ World Explorer is a peaceful autonomous exploration and starter-survival mode. I
 World Explorer now shares Adventure Mode's bounded survival progression. It performs survival work between exploration legs and returns to exploring when there is no safe, useful task.
 
 - Gathers supported tree logs, converts logs into planks and sticks, crafts and safely places a crafting table, and crafts/equips better tools when recipes and ingredients are available.
-- Scans for exposed stone and ore blocks with safe adjacent standing positions. It can mine stone and coal with a wooden-or-better pickaxe, iron/copper/gold/redstone/lapis with a stone-or-better pickaxe, and diamond/emerald with an iron-or-better pickaxe.
+- Scans for dry-air-exposed stone and ore blocks with safe adjacent standing positions. It can mine stone and coal with a wooden-or-better pickaxe, iron/copper/gold/redstone/lapis with a stone-or-better pickaxe, and diamond/emerald with an iron-or-better pickaxe.
 - Mines one validated block per action and verifies the expected drop in inventory. It refuses blocks that are no longer exposed, diggable, reachable, or correctly equipped.
 - Collects cobblestone for a furnace, crafts and safely places the furnace, and uses available coal or spare planks to smelt raw iron, gold, copper, and supported raw foods. It revisits the furnace to collect finished output.
 - Upgrades pickaxes, axes, and shovels through available wooden, stone, iron, and diamond recipes. Recipe checks reuse the existing ingredient safety policy and avoid protected/rare ingredients.
