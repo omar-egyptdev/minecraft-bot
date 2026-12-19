@@ -22,13 +22,13 @@ World Explorer is a peaceful autonomous exploration and starter-survival mode. I
 World Explorer now shares Adventure Mode's bounded survival progression. It performs survival work between exploration legs and returns to exploring when there is no safe, useful task.
 
 - Gathers supported tree logs, converts logs into planks and sticks, crafts and safely places a crafting table, and crafts/equips better tools when recipes and ingredients are available.
-- Scans for dry-air-exposed stone and ore blocks with safe adjacent standing positions. It can mine stone and coal with a wooden-or-better pickaxe, iron/copper/gold/redstone/lapis with a stone-or-better pickaxe, and diamond/emerald with an iron-or-better pickaxe.
+- Scans for air-exposed stone and ore blocks with safe adjacent standing positions. It can mine stone and coal with a wooden-or-better pickaxe, iron/copper/gold/redstone/lapis with a stone-or-better pickaxe, and diamond/emerald with an iron-or-better pickaxe.
 - Mines one validated block per action and verifies the expected drop in inventory. It refuses blocks that are no longer exposed, diggable, reachable, or correctly equipped.
 - Collects cobblestone for a furnace, crafts and safely places the furnace, and uses available coal or spare planks to smelt raw iron, gold, copper, and supported raw foods. It revisits the furnace to collect finished output.
 - Upgrades pickaxes, axes, and shovels through available wooden, stone, iron, and diamond recipes. Recipe checks reuse the existing ingredient safety policy and avoid protected/rare ingredients.
 - Prioritizes food safety and the resources required for the next tool tier over optional exploration.
 
-Mining is deliberately surface/exposure limited: it does not dig shafts, tunnel blindly, dig downward, enter caves intentionally, or attempt Nether/End progression. Diamond and emerald ore are only considered when exposed and reachable with the required pickaxe. This is a cautious survival progression, not a full end-game automation system: storage logistics, base building, enchanting, smithing/netherite, and deep mining are not included.
+Mining is deliberately surface/exposure limited: it does not dig shafts, tunnel blindly, or dig downward. It may mine an already exposed cave-wall ore only when the safe pathfinder can reach a valid standing position and no mob is within eight blocks; it does not excavate cave passages or attempt Nether/End progression. Diamond and emerald ore are only considered when exposed and reachable with the required pickaxe. This is a cautious survival progression, not a full end-game automation system: storage logistics, base building, enchanting, smithing/netherite, and deep mining are not included.
 
 ## When players join
 
