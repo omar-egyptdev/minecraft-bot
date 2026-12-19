@@ -83,3 +83,18 @@ test('unverified drops do not mark a resource depleted and reset clears the sess
     resetWorldMemory(memory);
     assert.equal(worldMemoryStatus(memory, 2000).records, 0);
 });
+
+
+test('verified mining depletes an exposed ore location until its cooldown expires', () => {
+    const memory = createWorldMemory({ depletedCooldownMs: 10_000 });
+    const ore = {
+        kind: 'mining', block: 'iron_ore',
+        position: { x: 9, y: 64, z: 2 }, distance: 3,
+        standPositions: [{ x: 10, y: 64, z: 2 }]
+    };
+    updateWorldMemory(memory, { available: true, wood: [], food: [], mining: [ore] }, 1000);
+    assert.equal(recordResourceOutcome(memory, ore, { verified: true, reason: 'Collected raw_iron.' }, 2000), true);
+    const same = updateWorldMemory(memory, { available: true, wood: [], food: [], mining: [ore] }, 3000);
+    assert.equal(same.mining.length, 0);
+    assert.equal(same.counts.mining, 0);
+});
