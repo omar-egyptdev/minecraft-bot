@@ -1,7 +1,7 @@
 'use strict';
 
 const { createInventorySnapshot } = require('../help/inventory');
-const { FOOD_CROPS, TREE_LOGS } = require('./resources');
+const { FOOD_CROPS, TREE_LOGS, ORE_TOOL_RANK } = require('./resources');
 
 const CROP_DROPS = Object.freeze({
     wheat: 'wheat',
@@ -114,7 +114,7 @@ async function gatherAdventureResource(bot, target, options = {}) {
     if (!target?.position || ![target.position.x, target.position.y, target.position.z].every(Number.isFinite)) {
         return { ok: false, verified: false, reason: 'Resource target position is invalid.' };
     }
-    if (!['wood', 'food'].includes(target.kind)) {
+    if (!['wood', 'food', 'mining'].includes(target.kind)) {
         return { ok: false, verified: false, reason: 'Unsupported Adventure resource kind.' };
     }
     const maxReach = Number.isFinite(options.maxReach) ? Math.max(2, Math.min(4.5, options.maxReach)) : 4.5;
@@ -128,7 +128,32 @@ async function gatherAdventureResource(bot, target, options = {}) {
     }
 
     let expectedDrop;
-    if (target.kind === 'wood') {
+    if (target.kind === 'mining') {
+        if (!Object.hasOwn(ORE_TOOL_RANK, block.name)) return { ok: false, verified: false, reason: 'Block is not an approved exposed mining target.' };
+        const drops = {
+            stone: 'cobblestone', coal_ore: 'coal', deepslate_coal_ore: 'coal',
+            iron_ore: 'raw_iron', deepslate_iron_ore: 'raw_iron',
+            copper_ore: 'raw_copper', deepslate_copper_ore: 'raw_copper',
+            gold_ore: 'raw_gold', deepslate_gold_ore: 'raw_gold',
+            redstone_ore: 'redstone', deepslate_redstone_ore: 'redstone',
+            lapis_ore: 'lapis_lazuli', deepslate_lapis_ore: 'lapis_lazuli',
+            diamond_ore: 'diamond', deepslate_diamond_ore: 'diamond',
+            emerald_ore: 'emerald', deepslate_emerald_ore: 'emerald'
+        };
+        expectedDrop = drops[block.name];
+        const inventory = createInventorySnapshot(bot);
+        const bestPickaxe = inventory.items.filter(item => item.name.endsWith('_pickaxe'))
+            .sort((a,b) => {
+                const rank = name => name.startsWith('netherite_') ? 4 : name.startsWith('diamond_') ? 3 : name.startsWith('iron_') ? 2 : name.startsWith('stone_') ? 1 : 0;
+                return rank(b.name) - rank(a.name);
+            })[0];
+        const pickRank = bestPickaxe ? (bestPickaxe.name.startsWith('netherite_') ? 4 : bestPickaxe.name.startsWith('diamond_') ? 3 : bestPickaxe.name.startsWith('iron_') ? 2 : bestPickaxe.name.startsWith('stone_') ? 1 : 0) : 0;
+        if (!bestPickaxe || pickRank < ORE_TOOL_RANK[block.name]) {
+            return { ok: false, verified: false, reason: `A pickaxe of tier ${ORE_TOOL_RANK[block.name]} or higher is required; refusing to destroy this block without its drop.` };
+        }
+        const stack = bot.inventory.slots[bestPickaxe.slot];
+        if (stack) { try { await bot.equip(stack, 'hand'); equippedTool = stack; } catch { return { ok: false, verified: false, reason: 'Required pickaxe could not be equipped.' }; } }
+    } else if (target.kind === 'wood') {
         if (!TREE_LOGS.includes(block.name)) return { ok: false, verified: false, reason: 'Block is not an approved tree log.' };
         expectedDrop = block.name;
         const species = block.name.replace(/_log$/, '');
