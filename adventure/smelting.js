@@ -23,7 +23,6 @@ function planSmelting(bot) {
     const items = createInventorySnapshot(bot).items;
     const inputName = SMELTABLE.find(name => count(items, name) > 0) || null;
     const fuelName = FUEL_PRIORITY.find(name => count(items, name) > 0) || null;
-    if (inputName && !fuelName) return { actionable: false, needsFuel: true, reason: 'Raw materials are ready, but no safe furnace fuel is available; gather coal or use spare planks.' };
     return {
         actionable: true, action: 'smelt', furnacePosition: { x: furnaceBlock.position.x, y: furnaceBlock.position.y, z: furnaceBlock.position.z },
         inputName, fuelName, count: inputName ? Math.min(8, count(items, inputName)) : 0,
