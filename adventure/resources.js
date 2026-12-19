@@ -60,7 +60,7 @@ function scanMiningResources(bot, options = {}) {
         ['diamond_ore', 'deepslate_diamond_ore'],
         ['copper_ore', 'deepslate_copper_ore', 'gold_ore', 'deepslate_gold_ore', 'redstone_ore', 'deepslate_redstone_ore', 'lapis_ore', 'deepslate_lapis_ore', 'emerald_ore', 'deepslate_emerald_ore']
     ];
-    const perGroup = 1;
+    const perGroup = Math.max(1, Math.min(2, Math.floor(maxTargets / groups.length)));
     const result = [];
     for (const names of groups) {
         let added = 0;
