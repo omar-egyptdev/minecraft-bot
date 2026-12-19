@@ -1795,11 +1795,11 @@ async function runAdventureGathering(targets) {
 
 
 async function runAutonomousSurvivalStep() {
-    if (!CONFIG.adventureGatheringEnabled || !['adventure', 'world_explorer'].includes(currentMode) ||
+    if (!['adventure', 'world_explorer'].includes(currentMode) ||
         emergencyStopped || !spawned || !bot.entity?.position) return false;
 
     const now = Date.now();
-    if (now - lastAdventureResourceScanAt >= 5000) {
+    if (CONFIG.adventureGatheringEnabled && now - lastAdventureResourceScanAt >= 5000) {
         const scan = scanAdventureResources(bot, { maxDistance: 12, maxTargets: 6 });
         latestAdventureResources = updateWorldMemory(adventureWorldMemory, scan);
         lastAdventureResourceScanAt = now;
@@ -1808,7 +1808,7 @@ async function runAutonomousSurvivalStep() {
         latestAdventureCraftingPlan = planAdventureCrafting(bot);
         lastAdventureCraftingPlanAt = now;
     }
-    if (now - lastSmeltingPlanAt >= 2500) {
+    if (CONFIG.adventureGatheringEnabled && now - lastSmeltingPlanAt >= 2500) {
         latestSmeltingPlan = planSmelting(bot);
         lastSmeltingPlanAt = now;
     }
@@ -1823,6 +1823,8 @@ async function runAutonomousSurvivalStep() {
         await runAdventureCrafting();
         return true;
     }
+
+    if (!CONFIG.adventureGatheringEnabled) return false;
 
     if (latestSmeltingPlan?.actionable && !smeltingBusy && now >= smeltingRetryAt) {
         smeltingBusy = true;
