@@ -127,6 +127,8 @@ async function gatherAdventureResource(bot, target, options = {}) {
         return { ok: false, verified: false, reason: 'Resource changed or is no longer diggable; rescan required.' };
     }
 
+    let previousSlot = Number.isInteger(bot.quickBarSlot) ? bot.quickBarSlot : 0;
+    const previousHeld = bot.heldItem || null;
     let expectedDrop;
     let equippedTool = null;
     if (target.kind === 'mining') {
@@ -187,8 +189,6 @@ async function gatherAdventureResource(bot, target, options = {}) {
         }
     }
 
-    let previousSlot = Number.isInteger(bot.quickBarSlot) ? bot.quickBarSlot : 0;
-    const previousHeld = bot.heldItem || null;
     if (target.kind === 'wood') {
         const inventory = createInventorySnapshot(bot);
         const axe = inventory.items
