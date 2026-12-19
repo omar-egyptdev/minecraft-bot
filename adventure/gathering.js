@@ -133,6 +133,11 @@ async function gatherAdventureResource(bot, target, options = {}) {
     let equippedTool = null;
     if (target.kind === 'mining') {
         if (!Object.hasOwn(ORE_TOOL_RANK, block.name)) return { ok: false, verified: false, reason: 'Block is not an approved exposed mining target.' };
+        const exposed = [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]].some(([dx,dy,dz]) => {
+            const adjacent = getBlock(bot, { x: target.position.x + dx, y: target.position.y + dy, z: target.position.z + dz });
+            return adjacent && ['air', 'cave_air', 'void_air', 'water'].includes(adjacent.name);
+        });
+        if (!exposed) return { ok: false, verified: false, reason: 'Mining target is no longer exposed; refusing to dig into solid blocks.' };
         const drops = {
             stone: 'cobblestone', coal_ore: 'coal', deepslate_coal_ore: 'coal',
             iron_ore: 'raw_iron', deepslate_iron_ore: 'raw_iron',
