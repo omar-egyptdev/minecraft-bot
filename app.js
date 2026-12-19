@@ -1772,9 +1772,9 @@ async function runAdventureGathering(targets) {
             replant: true
         });
         recordResourceOutcome(adventureWorldMemory, target, result);
-        log(`[ADVENTURE] ${result.verified ? 'Gather verified' : 'Gather not verified'}: ${result.reason}`);
+        log(`[${currentMode === 'world_explorer' ? 'EXPLORER' : 'ADVENTURE'}] ${result.verified ? 'Gather verified' : 'Gather not verified'}: ${result.reason}`);
         if (result.replant && !result.replant.verified) {
-            log(`[ADVENTURE] Crop replant warning: ${result.replant.reason}`);
+            log(`[${currentMode === 'world_explorer' ? 'EXPLORER' : 'ADVENTURE'}] Crop replant warning: ${result.replant.reason}`);
         }
         adventureGatheringRetryAt = Date.now() + (result.verified ? 2500 : 8000);
         latestAdventureResources = null;
@@ -2188,7 +2188,9 @@ function formatAdventureStatus() {
         ? `Nearest tree: ${resources.wood[0].block} at ${resources.wood[0].distance} blocks.`
         : resources?.food?.[0]
             ? `Nearest mature crop: ${resources.food[0].block} at ${resources.food[0].distance} blocks.`
-            : '';
+            : resources?.mining?.[0]
+                ? `Nearest exposed mining target: ${resources.mining[0].block} at ${resources.mining[0].distance} blocks.`
+                : '';
     const craftingSummary = latestAdventureCraftingPlan?.reason
         ? `Crafting: ${latestAdventureCraftingPlan.reason}`
         : '';
