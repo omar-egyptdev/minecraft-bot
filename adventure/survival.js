@@ -42,7 +42,7 @@ function planSurvivalResourceNeed(bot, resources = {}) {
         return { action: 'gather', kind: 'food', targets: food, reason: 'Protect the food reserve before continuing resource progression.' };
     }
     const planks = items.filter(item => /_planks$/.test(item.name)).reduce((n,item)=>n+item.count,0);
-    const table = has('crafting_table');
+    const table = has('crafting_table') || Boolean(findNearbyBlock(bot, 'crafting_table', 5));
     const woodenPick = items.some(item => item.name === 'wooden_pickaxe');
     const stonePick = items.some(item => item.name === 'stone_pickaxe') || bestPickaxeRank(items) >= 1;
     const ironPick = bestPickaxeRank(items) >= 2;
