@@ -20,16 +20,14 @@ function planSmelting(bot) {
     if (!bot?.inventory?.slots || typeof bot.openFurnace !== 'function') return { actionable: false, reason: 'Furnace APIs are unavailable.' };
     const furnaceBlock = findNearbyBlock(bot, 'furnace', 5);
     if (!furnaceBlock) return { actionable: false, reason: 'A placed furnace is needed before smelting.' };
-    const inventory = createInventorySnapshot(bot);
-    const items = inventory.items;
-    const inputName = SMELTABLE.find(name => count(items, name) > 0);
-    if (!inputName) return { actionable: false, reason: 'No raw ore or food is waiting to be smelted.' };
-    const fuelName = FUEL_PRIORITY.find(name => count(items, name) > 0);
-    if (!fuelName) return { actionable: false, needsFuel: true, reason: 'Raw materials are ready, but no safe furnace fuel is available; gather coal or use spare planks.' };
+    const items = createInventorySnapshot(bot).items;
+    const inputName = SMELTABLE.find(name => count(items, name) > 0) || null;
+    const fuelName = FUEL_PRIORITY.find(name => count(items, name) > 0) || null;
+    if (inputName && !fuelName) return { actionable: false, needsFuel: true, reason: 'Raw materials are ready, but no safe furnace fuel is available; gather coal or use spare planks.' };
     return {
         actionable: true, action: 'smelt', furnacePosition: { x: furnaceBlock.position.x, y: furnaceBlock.position.y, z: furnaceBlock.position.z },
-        inputName, fuelName, count: Math.min(8, count(items, inputName)),
-        reason: 'Smelt ' + inputName.replace(/_/g, ' ') + ' using ' + fuelName.replace(/_/g, ' ') + '.'
+        inputName, fuelName, count: inputName ? Math.min(8, count(items, inputName)) : 0,
+        reason: inputName ? 'Smelt ' + inputName.replace(/_/g, ' ') + ' using ' + fuelName.replace(/_/g, ' ') + '.' : 'Check the furnace for completed output.'
     };
 }
 
@@ -59,6 +57,8 @@ async function executeSmelting(bot, plan) {
 
         const input = typeof furnace.inputItem === 'function' ? furnace.inputItem() : null;
         const fuel = typeof furnace.fuelItem === 'function' ? furnace.fuelItem() : null;
+        if (input) return { ok: true, verified: true, processing: true, reason: 'The furnace is still smelting; the bot will collect the output on a later pass.' };
+        if (!plan.inputName) return { ok: true, verified: true, idle: true, reason: 'No pending furnace output or input was found.' };
         let loadedInput = false, loadedFuel = false;
         if (!input) {
             const stack = inventoryStack(bot, plan.inputName);
