@@ -3559,7 +3559,7 @@ async function runAdventureOwnerConversation(message) {
         const response = await callCloudflareAI([
             {
                 role: 'system',
-                content: 'You are the owner\\'s Minecraft companion in Adventure Mode. Reply naturally in one short sentence. You are chat-only: never claim or imply you are jumping, moving, following, gathering, crafting, fighting, mining, or doing any physical action. Only explicit deterministic game commands can perform actions. Never invent location, health, inventory, or progress; use only supplied live state. Never request credentials or issue server commands.'
+                content: 'You are the owner\'s Minecraft companion in Adventure Mode. Reply naturally in one short sentence. You are chat-only: never claim or imply you are jumping, moving, following, gathering, crafting, fighting, mining, or doing any physical action. Only explicit deterministic game commands can perform actions. Never invent location, health, inventory, or progress; use only supplied live state. Never request credentials or issue server commands.'
             },
             {
                 role: 'user',
@@ -3568,7 +3568,7 @@ async function runAdventureOwnerConversation(message) {
         ], false);
         let reply = typeof response?.content === 'string' ? response.content.trim() : '';
         // Never let generated text claim a physical action that the bot did not execute.
-        if (/\\b(?:i(?:'m| am)\\s+(?:jumping|moving|running|walking|mining|gathering|crafting|following|fighting|attacking)|i\\s+(?:jumped|moved|gathered|crafted|fought|attacked))\\b/i.test(reply)) {
+        if (/\b(?:i(?:'m| am)\s+(?:jumping|moving|running|walking|mining|gathering|crafting|following|fighting|attacking)|i\s+(?:jumped|moved|gathered|crafted|fought|attacked))\b/i.test(reply)) {
             const goal = latestAdventurePlan?.goal || 'checking the area';
             reply = 'I am here. My current goal is ' + goal.replace(/_/g, ' ') + '.';
         }
