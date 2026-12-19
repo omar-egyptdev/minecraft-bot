@@ -2258,6 +2258,10 @@ function switchBotMode(nextMode, source = 'Owner') {
     latestAdventureResources = null;
     latestAdventureCraftingPlan = null;
     lastAdventureCraftingPlanAt = 0;
+    latestSmeltingPlan = null;
+    lastSmeltingPlanAt = 0;
+    smeltingRetryAt = 0;
+    smeltingNeedsFuel = false;
     resetAdventureNavigation();
     lastAdventurePlanAt = 0;
     lastAdventureResourceScanAt = 0;
