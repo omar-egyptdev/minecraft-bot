@@ -3945,6 +3945,9 @@ function sendCommand(command) {
     if (normalized === 'world explorer status') {
         const status = worldExplorerStatus(worldExplorer);
         log('[EXPLORER] Mode ' + status.phase + '; ' + status.waypointsInLeg + '/' + status.waypointsPerLeg + ' waypoints in this journey leg; ' + status.visitedWaypoints + ' recent discoveries remembered, ' + status.failedWaypoints + ' failed spots avoided, ' + status.onlinePlayers + ' player(s) online; health pause ' + (worldExplorerHealthPaused ? 'active' : 'inactive') + '.');
+        const inventory = createInventorySnapshot(bot);
+        const pickaxe = inventory.items.filter(item => item.name.endsWith('_pickaxe')).sort((a,b) => planSurvivalResourceNeed(bot, {}).action.localeCompare(planSurvivalResourceNeed(bot, {}).action))[0];
+        log('[EXPLORER] Survival: ' + (pickaxe?.name || 'no pickaxe yet') + '; ' + (latestAdventureCraftingPlan?.reason || 'crafting plan pending') + '; ' + (latestSmeltingPlan?.reason || 'furnace plan pending') + '.');
         return;
     }
     if (normalized === 'inventory') return printInventory();
