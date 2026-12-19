@@ -341,10 +341,11 @@ test('Adventure Mode defaults to protecting the configured owner', () => {
 test('Adventure Mode owner chat cannot claim unexecuted physical actions', () => {
     assert.match(app, /You are chat-only: never claim or imply you are jumping, moving, following/);
     assert.match(app, /Never let generated text claim a physical action/);
+    assert.match(app, /claimsProximity/);
 });
 
 test('Adventure Mode has deterministic come and jump commands', () => {
     assert.ok(app.includes(String.raw`currentMode === 'adventure' && /^(?:come|come here|come to me|follow me+|follow)$/i.test(content)`));
     assert.ok(app.includes(String.raw`currentMode === 'adventure' && /^(?:jump|jump please|hop)$/i.test(content)`));
-    assert.match(app, /Jump command executed/);
+    assert.match(app, /Jump input sent/);
 });
