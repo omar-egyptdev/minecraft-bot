@@ -144,3 +144,24 @@ test('mining verifies an iron ore drop after equipping a stone pickaxe', async (
     assert.equal(result.verified, true);
     assert.equal(result.drop, 'raw_iron');
 });
+
+
+test('mining allows diamond ore with an iron pickaxe and verifies the diamond drop', async () => {
+    const { gatherAdventureResource } = require('../adventure/gathering');
+    const slots = Array(46).fill(null);
+    slots[9] = { name: 'iron_pickaxe', count: 1, type: 1 };
+    class Vec { constructor(x,y,z){this.x=x;this.y=y;this.z=z;} }
+    const bot = {
+        entity: { position: new Vec(0,64,0) },
+        inventory: { slots },
+        blockAt: () => ({ name: 'diamond_ore', diggable: true }),
+        equip: async item => { bot.heldItem = item; },
+        dig: async () => { slots[10] = { name: 'diamond', count: 1, type: 2 }; },
+        setQuickBarSlot: () => {}
+    };
+    const result = await gatherAdventureResource(bot, {
+        kind: 'mining', block: 'diamond_ore', position: { x: 1, y: 64, z: 0 }
+    });
+    assert.equal(result.verified, true);
+    assert.equal(result.drop, 'diamond');
+});
