@@ -23,6 +23,7 @@ function makeBot(items = [], options = {}) {
         registry: { blocksByName: { furnace: { id: 42 } } },
         findBlock: () => options.furnace ? { name: 'furnace', position: new Vec(1,64,0) } : null,
         findBlocks: () => [],
+        openFurnace: async () => ({}),
         blockAt: () => null,
         ...options.overrides
     };
@@ -154,7 +155,7 @@ test('mining allows diamond ore with an iron pickaxe and verifies the diamond dr
     const bot = {
         entity: { position: new Vec(0,64,0) },
         inventory: { slots },
-        blockAt: () => ({ name: 'diamond_ore', diggable: true }),
+        blockAt: pos => pos.x === 1 && pos.y === 64 && pos.z === 0 ? ({ name: 'diamond_ore', diggable: true }) : ({ name: 'air', diggable: true }),
         equip: async item => { bot.heldItem = item; },
         dig: async () => { slots[10] = { name: 'diamond', count: 1, type: 2 }; },
         setQuickBarSlot: () => {}
