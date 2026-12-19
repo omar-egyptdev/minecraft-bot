@@ -323,7 +323,7 @@ test('Adventure Mode owner chat uses AI conversation instead of the obsolete pla
 });
 
 test('owner follow commands tolerate natural phrasing and repeated final letters', () => {
-    assert.match(app, /lower === 'follow' \|\| \/\\bfollow\\s\+me\+\\b\/i\.test\(content\)/);
+    assert.ok(app.includes(String.raw`if (lower === 'follow' || /\bfollow\s+me+\b/i.test(content)) {`));
 });
 
 test('exploration does not exhaust every waypoint when the current footing is unsafe', () => {
