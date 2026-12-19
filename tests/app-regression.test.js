@@ -7,6 +7,7 @@ const path = require('node:path');
 
 const app = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
 const worldAwareness = fs.readFileSync(path.join(__dirname, '..', 'help', 'worldAwareness.js'), 'utf8');
+const adventureResources = fs.readFileSync(path.join(__dirname, '..', 'adventure', 'resources.js'), 'utf8');
 
 test('Help Mode is the startup default while Fight Mode remains available', () => {
     assert.match(app, /let currentMode = 'help'/);
@@ -364,7 +365,7 @@ test('autonomous survival progression is shared by Adventure and World Explorer,
 
 test('World Explorer status reports survival progression and mining is bounded to exposed blocks', () => {
     assert.match(app, /Survival: ' \+ \(pickaxe\?\.name/);
-    assert.match(app, /scanMiningResources/);
-    assert.match(app, /exposedMiningBlock/);
-    assert.match(app, /Never dig blind tunnels or downwards/);
+    assert.match(adventureResources, /scanMiningResources/);
+    assert.match(adventureResources, /exposedMiningBlock/);
+    assert.match(adventureResources, /Never dig blind tunnels or downwards/);
 });
