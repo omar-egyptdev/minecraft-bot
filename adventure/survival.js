@@ -37,6 +37,10 @@ function planSurvivalResourceNeed(bot, resources = {}) {
     const mining = resources.mining || [];
     const has = name => count(items, name) > 0;
     const logs = items.filter(item => /(?:_log|_wood)$/.test(item.name)).reduce((n,item)=>n+item.count,0);
+    const foodCount = items.filter(item => item.isCommonFood).reduce((n,item)=>n+item.count,0);
+    if ((Number.isFinite(bot.food) && bot.food <= 10 || foodCount < 2) && food.length) {
+        return { action: 'gather', kind: 'food', targets: food, reason: 'Protect the food reserve before continuing resource progression.' };
+    }
     const planks = items.filter(item => /_planks$/.test(item.name)).reduce((n,item)=>n+item.count,0);
     const table = has('crafting_table');
     const woodenPick = items.some(item => item.name === 'wooden_pickaxe');
@@ -91,7 +95,6 @@ function planSurvivalResourceNeed(bot, resources = {}) {
         const diamondOre = nearest(mining, item => item.block === 'diamond_ore' || item.block === 'deepslate_diamond_ore');
         if (diamondOre.length) return { action: 'gather', kind: 'mining', targets: diamondOre, reason: 'Mine exposed diamond ore with an iron pickaxe.' };
     }
-    const foodCount = items.filter(item => item.isCommonFood).reduce((n,item)=>n+item.count,0);
     if (foodCount < 3 && food.length) return { action: 'gather', kind: 'food', targets: food, reason: 'Replenish the ordinary food reserve.' };
     return { action: 'explore', reason: 'No immediate safe survival resource is required.' };
 }
