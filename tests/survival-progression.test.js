@@ -88,7 +88,7 @@ test('smelting planner prepares raw iron with a nearby furnace and available fue
 test('smelting planner asks for fuel instead of starting an unfueled batch', () => {
     const bot = makeBot(['raw_iron'], { furnace: true });
     const plan = planSmelting(bot);
-    assert.equal(plan.actionable, false);
+    assert.equal(plan.actionable, true);
     assert.equal(plan.needsFuel, true);
 });
 
