@@ -63,8 +63,13 @@ function planSurvivalResourceNeed(bot, resources = {}) {
         return target.length ? { action: 'gather', kind: 'mining', targets: target, reason: 'Collect cobblestone for a furnace.' } : { action: 'explore', reason: 'Searching for exposed stone to craft a furnace.' };
     }
     const furnaceReady = has('furnace') || Boolean(findNearbyBlock(bot, 'furnace', 5));
-    if (rawIron > 0 && furnaceReady) {
+    const sparePlanks = items.filter(item => /_planks$/.test(item.name)).reduce((n,item)=>n+item.count,0);
+    if (rawIron > 0 && furnaceReady && (coal > 0 || sparePlanks > 0)) {
         return { action: 'smelt', reason: 'Raw iron is ready for furnace processing.' };
+    }
+    if (rawIron > 0 && furnaceReady && coal === 0 && sparePlanks === 0) {
+        const coalOre = nearest(mining, item => item.block === 'coal_ore' || item.block === 'deepslate_coal_ore');
+        return coalOre.length ? { action: 'gather', kind: 'mining', targets: coalOre, reason: 'Gather coal to fuel the furnace.' } : { action: 'explore', reason: 'Searching for exposed coal to fuel iron smelting.' };
     }
     if (rawIron > 0 && !furnaceReady && cobble < 8) {
         const target = nearest(mining, item => item.block === 'stone');
