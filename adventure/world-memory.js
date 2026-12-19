@@ -6,7 +6,7 @@ const DEFAULT_STALE_AFTER_MS = 30 * 60 * 1000;
 const DEFAULT_DEPLETED_COOLDOWN_MS = 5 * 60 * 1000;
 
 function resourceKey(target) {
-    if (!target?.position || !['wood', 'food'].includes(target.kind) ||
+    if (!target?.position || !['wood', 'food', 'mining'].includes(target.kind) ||
         ![target.position.x, target.position.y, target.position.z].every(Number.isFinite) ||
         typeof target.block !== 'string') return null;
     return `${target.kind}:${target.block}:${target.position.x}:${target.position.y}:${target.position.z}`;
@@ -47,7 +47,7 @@ function pruneWorldMemory(memory, now = Date.now()) {
 function updateWorldMemory(memory, scan, now = Date.now()) {
     if (!memory?.records || !scan || scan.available !== true) return scan;
     pruneWorldMemory(memory, now);
-    const discovered = [...(scan.wood || []), ...(scan.food || [])];
+    const discovered = [...(scan.wood || []), ...(scan.food || []), ...(scan.mining || [])];
     for (const target of discovered) {
         const key = resourceKey(target);
         if (!key) continue;
@@ -86,11 +86,13 @@ function updateWorldMemory(memory, scan, now = Date.now()) {
 
     const wood = available(scan.wood);
     const food = available(scan.food);
+    const mining = available(scan.mining);
     return {
         ...scan,
         wood,
         food,
-        counts: { wood: wood.length, food: food.length },
+        mining,
+        counts: { wood: wood.length, food: food.length, mining: mining.length },
         memory: worldMemoryStatus(memory, now)
     };
 }

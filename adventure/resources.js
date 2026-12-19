@@ -15,6 +15,98 @@ const FOOD_CROPS = Object.freeze({
 
 const DIRECTIONS = Object.freeze([[1, 0], [-1, 0], [0, 1], [0, -1]]);
 
+const MINING_BLOCKS = Object.freeze([
+    'stone', 'coal_ore', 'deepslate_coal_ore',
+    'iron_ore', 'deepslate_iron_ore',
+    'copper_ore', 'deepslate_copper_ore',
+    'gold_ore', 'deepslate_gold_ore',
+    'redstone_ore', 'deepslate_redstone_ore',
+    'lapis_ore', 'deepslate_lapis_ore',
+    'diamond_ore', 'deepslate_diamond_ore',
+    'emerald_ore', 'deepslate_emerald_ore'
+]);
+const ORE_TOOL_RANK = Object.freeze({
+    coal_ore: 0.5, deepslate_coal_ore: 0.5, stone: 0.5,
+    iron_ore: 1, deepslate_iron_ore: 1, copper_ore: 1, deepslate_copper_ore: 1,
+    gold_ore: 1, deepslate_gold_ore: 1, redstone_ore: 1, deepslate_redstone_ore: 1,
+    lapis_ore: 1, deepslate_lapis_ore: 1,
+    diamond_ore: 2, deepslate_diamond_ore: 2,
+    emerald_ore: 2, deepslate_emerald_ore: 2
+});
+function hasNearbyMob(bot, position, radius = 8) {
+    const entities = Object.values(bot?.entities || {});
+    return entities.some(entity => entity && entity !== bot.entity && entity.type === 'mob' &&
+        entity.position && distance(entity.position, position) <= radius);
+}
+function exposedMiningBlock(bot, position) {
+    const sides = [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
+    let exposed = false;
+    for (const [dx,dy,dz] of sides) {
+        const adjacent = blockAt(bot, { x: position.x + dx, y: position.y + dy, z: position.z + dz });
+        if (!adjacent) continue;
+        if (['lava', 'flowing_lava', 'water', 'flowing_water'].includes(adjacent.name)) return false;
+        if (adjacent.name === 'air' || adjacent.name === 'cave_air') exposed = true;
+    }
+    return exposed && !hasNearbyMob(bot, position, 8);
+}
+function scanMiningResources(bot, options = {}) {
+    if (!bot?.entity?.position || typeof bot.findBlocks !== 'function') return [];
+    const radius = Number.isFinite(options.maxDistance) ? Math.max(4, Math.min(16, options.maxDistance)) : 10;
+    const maxTargets = Number.isInteger(options.maxTargets) ? Math.max(1, Math.min(8, options.maxTargets)) : 5;
+    const groups = [
+        ['stone'],
+        ['coal_ore', 'deepslate_coal_ore'],
+        ['iron_ore', 'deepslate_iron_ore'],
+        ['diamond_ore', 'deepslate_diamond_ore'],
+        ['copper_ore', 'deepslate_copper_ore', 'gold_ore', 'deepslate_gold_ore', 'redstone_ore', 'deepslate_redstone_ore', 'lapis_ore', 'deepslate_lapis_ore', 'emerald_ore', 'deepslate_emerald_ore']
+    ];
+    const perGroup = Math.max(1, Math.min(2, Math.floor(maxTargets / groups.length)));
+    const result = [];
+    for (const names of groups) {
+        let added = 0;
+        for (const position of findPositions(bot, names, radius, perGroup * 3)) {
+            const block = blockAt(bot, position);
+            if (!block || !names.includes(block.name) || block.diggable === false) continue;
+            if (!exposedMiningBlock(bot, position)) continue;
+            const standPositions = safeStandPositions(bot, position);
+            if (!standPositions.length) continue;
+            result.push({
+                kind: 'mining', block: block.name,
+                position: { x: position.x, y: position.y, z: position.z },
+                distance: Math.round(distance(bot.entity.position, position) * 10) / 10,
+                requiredPickaxeRank: ORE_TOOL_RANK[block.name] || 1,
+                standPositions
+            });
+            added++;
+            if (added >= perGroup) break;
+        }
+    }
+    return result.sort((a,b) => a.distance - b.distance);
+}
+function scanMiningResources(bot, options = {}) {
+    if (!bot?.entity?.position || typeof bot.findBlocks !== 'function') return [];
+    const radius = Number.isFinite(options.maxDistance) ? Math.max(4, Math.min(16, options.maxDistance)) : 10;
+    const maxTargets = Number.isInteger(options.maxTargets) ? Math.max(1, Math.min(8, options.maxTargets)) : 5;
+    const result = [];
+    for (const position of findPositions(bot, MINING_BLOCKS, radius, maxTargets * 5)) {
+        const block = blockAt(bot, position);
+        if (!block || !MINING_BLOCKS.includes(block.name) || block.diggable === false) continue;
+        if (!exposedMiningBlock(bot, position)) continue; // Never dig blind tunnels or downwards.
+        const standPositions = safeStandPositions(bot, position);
+        if (!standPositions.length) continue;
+        result.push({
+            kind: 'mining', block: block.name,
+            position: { x: position.x, y: position.y, z: position.z },
+            distance: Math.round(distance(bot.entity.position, position) * 10) / 10,
+            requiredPickaxeRank: ORE_TOOL_RANK[block.name] || 1,
+            standPositions
+        });
+        if (result.length >= maxTargets) break;
+    }
+    return result.sort((a,b) => a.distance - b.distance);
+}
+
+
 function distance(a, b) {
     if (!a || !b) return Infinity;
     const dx = Number(a.x) - Number(b.x);
@@ -130,6 +222,7 @@ function scanAdventureResources(bot, options = {}) {
         if (food.length >= maxTargets) break;
     }
 
+    const mining = scanMiningResources(bot, { maxDistance, maxTargets });
     const byDistance = (a, b) => a.distance - b.distance;
     wood.sort(byDistance);
     food.sort(byDistance);
@@ -138,9 +231,10 @@ function scanAdventureResources(bot, options = {}) {
         scanRadius: maxDistance,
         wood,
         food,
-        counts: { wood: wood.length, food: food.length },
+        mining,
+        counts: { wood: wood.length, food: food.length, mining: mining.length },
         note: 'Discovery only: no blocks are mined or harvested by this scanner.'
     };
 }
 
-module.exports = { TREE_LOGS, FOOD_CROPS, scanAdventureResources };
+module.exports = { TREE_LOGS, FOOD_CROPS, MINING_BLOCKS, ORE_TOOL_RANK, hasNearbyMob, exposedMiningBlock, scanMiningResources, scanAdventureResources };

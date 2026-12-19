@@ -5,6 +5,7 @@ const { createInventorySnapshot } = require('../help/inventory');
 const { equipBestItem } = require('../help/equipment');
 
 const TOOL_TIERS = Object.freeze([
+    { material: 'diamond', rank: 5 },
     { material: 'iron', rank: 4 },
     { material: 'stone', rank: 3 },
     { material: 'wooden', rank: 1 }
@@ -37,7 +38,13 @@ function safeCraftPlan(bot, itemName, count = 1) {
     const plan = planCrafting(bot, itemName, count);
     if (!plan.ok) return { ok: false, plan, reason: plan.reason };
     const approval = inspectCraftingApproval(bot, itemName, count);
-    if (!approval.ok) return { ok: false, plan, approval, reason: approval.reason };
+    if (!approval.ok) {
+        const diamondToolOnly = /^diamond_(?:pickaxe|axe|shovel)$/.test(String(itemName)) &&
+            approval.requiresApproval === true && Array.isArray(approval.protectedItems) &&
+            approval.protectedItems.length > 0 && approval.protectedItems.every(item => item.name === 'diamond');
+        if (!diamondToolOnly) return { ok: false, plan, approval, reason: approval.reason };
+        return { ok: true, plan, approval, allowProtectedIngredients: true, reason: 'Owner-authorized progression may spend diamonds only on a direct diamond tool upgrade.' };
+    }
     return { ok: true, plan, approval };
 }
 
@@ -79,6 +86,16 @@ function planAdventureCrafting(bot) {
         return { actionable: false, blocked: false, reason: 'A nearby crafting table is needed before tool progression can continue.' };
     }
 
+    const hasFurnaceItem = countNamed(items, 'furnace') > 0;
+    const furnaceNearby = Boolean(findNearbyBlock(bot, 'furnace'));
+    if (!furnaceNearby && !hasFurnaceItem && countNamed(items, 'cobblestone') >= 8) {
+        const candidate = safeCraftPlan(bot, 'furnace', 1);
+        if (candidate.ok) return { actionable: true, action: 'craft', itemName: 'furnace', count: 1, stage: 'furnace', reason: 'Craft a furnace from eight cobblestone for ore and food smelting.', plan: candidate.plan };
+    }
+    if (!furnaceNearby && hasFurnaceItem) {
+        return { actionable: true, action: 'place_furnace', stage: 'place_furnace', reason: 'Place the crafted furnace on safe solid ground.' };
+    }
+
     for (const role of TOOL_ROLES) {
         const current = findCurrentTool(items, role);
         const rank = toolRank(current?.name);
@@ -89,7 +106,8 @@ function planAdventureCrafting(bot) {
             if (!candidate.ok) continue;
             return {
                 actionable: true, action: 'craft', itemName, count: 1, stage: 'tool',
-                role, reason: `Craft a ${itemName.replace(/_/g, ' ')} as an available upgrade.`,
+                role, allowProtectedIngredients: candidate.allowProtectedIngredients === true,
+                reason: `Craft a ${itemName.replace(/_/g, ' ')} as an available upgrade.`,
                 plan: candidate.plan
             };
         }
@@ -98,6 +116,12 @@ function planAdventureCrafting(bot) {
     return { actionable: false, reason: 'No safe tool upgrade is currently craftable from available materials.' };
 }
 
+
+function findNearbyBlock(bot, name, maxDistance = 5) {
+    const definition = bot?.registry?.blocksByName?.[name] || bot?.mcData?.blocksByName?.[name] || bot?.minecraftData?.blocksByName?.[name];
+    if (!definition || !Number.isInteger(definition.id) || typeof bot?.findBlock !== 'function') return null;
+    try { return bot.findBlock({ matching: definition.id, maxDistance }); } catch { return null; }
+}
 
 function isAirBlock(block) {
     return Boolean(block && ['air', 'cave_air', 'void_air'].includes(block.name));
@@ -131,17 +155,17 @@ function findCraftingTablePlacement(bot) {
     return null;
 }
 
-async function placeAdventureCraftingTable(bot) {
+async function placeAdventureBlock(bot, itemName) {
     if (!bot?.inventory?.slots || typeof bot.equip !== 'function' ||
         typeof bot.placeBlock !== 'function' || typeof bot.blockAt !== 'function') {
-        return { ok: false, verified: false, reason: 'Crafting-table placement APIs are unavailable.' };
+        return { ok: false, verified: false, reason: 'Block placement APIs are unavailable.' };
     }
-    if (findNearbyCraftingTable(bot)) {
-        return { ok: true, verified: true, alreadyPlaced: true, reason: 'A crafting table is already nearby.' };
+    if (findNearbyBlock(bot, itemName)) {
+        return { ok: true, verified: true, alreadyPlaced: true, reason: `${itemName} is already nearby.` };
     }
     const item = bot.inventory.slots.slice(5).map((entry, index) => entry ? { ...entry, slot: index + 5 } : null)
-        .find(entry => entry && entry.name === 'crafting_table' && entry.count > 0);
-    if (!item) return { ok: false, verified: false, reason: 'No crafting table is available in inventory.' };
+        .find(entry => entry && entry.name === itemName && entry.count > 0);
+    if (!item) return { ok: false, verified: false, reason: `No ${itemName} is available in inventory.` };
     const spot = findCraftingTablePlacement(bot);
     if (!spot) return { ok: false, verified: false, reason: 'No safe empty placement spot with solid support was found nearby.' };
 
@@ -155,15 +179,15 @@ async function placeAdventureCraftingTable(bot) {
         await bot.placeBlock(spot.support, face);
         await new Promise(resolve => setTimeout(resolve, 350));
         const placed = bot.blockAt(spot.target);
-        const verified = Boolean(placed && placed.name === 'crafting_table');
+        const verified = Boolean(placed && placed.name === itemName);
         return {
             ok: verified,
             verified,
             position: { x: spot.target.x, y: spot.target.y, z: spot.target.z },
-            reason: verified ? 'Crafting table placement verified in the world.' : 'Placement returned but the target block is not a crafting table.'
+            reason: verified ? `${itemName} placement verified in the world.` : `Placement returned but the target block is not ${itemName}.`
         };
     } catch (error) {
-        return { ok: false, verified: false, reason: 'Crafting-table placement failed: ' + error.message };
+        return { ok: false, verified: false, reason: `${itemName} placement failed: ` + error.message };
     } finally {
         if (previous) {
             try { await bot.equip(previous, 'hand'); } catch {}
@@ -172,11 +196,12 @@ async function placeAdventureCraftingTable(bot) {
 }
 
 async function executeAdventureCrafting(bot, action) {
-    if (action?.action === 'place_crafting_table') return placeAdventureCraftingTable(bot);
+    if (action?.action === 'place_crafting_table') return placeAdventureBlock(bot, 'crafting_table');
+    if (action?.action === 'place_furnace') return placeAdventureBlock(bot, 'furnace');
     if (!action || action.action !== 'craft' || !action.itemName) {
         return { ok: false, verified: false, reason: 'No valid Adventure crafting action was supplied.' };
     }
-    const result = await executeCrafting(bot, action.itemName, action.count || 1);
+    const result = await executeCrafting(bot, action.itemName, action.count || 1, { allowProtectedIngredients: action.allowProtectedIngredients === true });
     if (!result.verified) return result;
 
     let equipment = null;
@@ -200,7 +225,9 @@ module.exports = {
     findCurrentTool,
     isAirBlock,
     findCraftingTablePlacement,
-    placeAdventureCraftingTable,
+    placeAdventureCraftingTable: bot => placeAdventureBlock(bot, 'crafting_table'),
+    placeAdventureBlock,
+    findNearbyBlock,
     planAdventureCrafting,
     executeAdventureCrafting
 };

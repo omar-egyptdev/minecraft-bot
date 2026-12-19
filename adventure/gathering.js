@@ -1,7 +1,7 @@
 'use strict';
 
 const { createInventorySnapshot } = require('../help/inventory');
-const { FOOD_CROPS, TREE_LOGS } = require('./resources');
+const { FOOD_CROPS, TREE_LOGS, ORE_TOOL_RANK, hasNearbyMob } = require('./resources');
 
 const CROP_DROPS = Object.freeze({
     wheat: 'wheat',
@@ -114,7 +114,7 @@ async function gatherAdventureResource(bot, target, options = {}) {
     if (!target?.position || ![target.position.x, target.position.y, target.position.z].every(Number.isFinite)) {
         return { ok: false, verified: false, reason: 'Resource target position is invalid.' };
     }
-    if (!['wood', 'food'].includes(target.kind)) {
+    if (!['wood', 'food', 'mining'].includes(target.kind)) {
         return { ok: false, verified: false, reason: 'Unsupported Adventure resource kind.' };
     }
     const maxReach = Number.isFinite(options.maxReach) ? Math.max(2, Math.min(4.5, options.maxReach)) : 4.5;
@@ -127,8 +127,45 @@ async function gatherAdventureResource(bot, target, options = {}) {
         return { ok: false, verified: false, reason: 'Resource changed or is no longer diggable; rescan required.' };
     }
 
+    let previousSlot = Number.isInteger(bot.quickBarSlot) ? bot.quickBarSlot : 0;
+    const previousHeld = bot.heldItem || null;
     let expectedDrop;
-    if (target.kind === 'wood') {
+    let equippedTool = null;
+    if (target.kind === 'mining') {
+        if (!Object.hasOwn(ORE_TOOL_RANK, block.name)) return { ok: false, verified: false, reason: 'Block is not an approved exposed mining target.' };
+        const faces = [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
+        let exposed = false;
+        let hazardousFace = false;
+        for (const [dx,dy,dz] of faces) {
+            const adjacent = getBlock(bot, { x: target.position.x + dx, y: target.position.y + dy, z: target.position.z + dz });
+            if (adjacent && ['lava', 'flowing_lava', 'water', 'flowing_water'].includes(adjacent.name)) hazardousFace = true;
+            if (adjacent?.name === 'air') exposed = true;
+        }
+        if (!exposed || hazardousFace || hasNearbyMob(bot, target.position, 8)) return { ok: false, verified: false, reason: 'Mining target is no longer safely exposed or a mob is nearby; refusing to dig.' };
+        const drops = {
+            stone: 'cobblestone', coal_ore: 'coal', deepslate_coal_ore: 'coal',
+            iron_ore: 'raw_iron', deepslate_iron_ore: 'raw_iron',
+            copper_ore: 'raw_copper', deepslate_copper_ore: 'raw_copper',
+            gold_ore: 'raw_gold', deepslate_gold_ore: 'raw_gold',
+            redstone_ore: 'redstone', deepslate_redstone_ore: 'redstone',
+            lapis_ore: 'lapis_lazuli', deepslate_lapis_ore: 'lapis_lazuli',
+            diamond_ore: 'diamond', deepslate_diamond_ore: 'diamond',
+            emerald_ore: 'emerald', deepslate_emerald_ore: 'emerald'
+        };
+        expectedDrop = drops[block.name];
+        const inventory = createInventorySnapshot(bot);
+        const bestPickaxe = inventory.items.filter(item => item.name.endsWith('_pickaxe'))
+            .sort((a,b) => {
+                const rank = name => name.startsWith('netherite_') ? 4 : name.startsWith('diamond_') ? 3 : name.startsWith('iron_') ? 2 : name.startsWith('stone_') ? 1 : name.startsWith('wooden_') ? 0.5 : 0;
+                return rank(b.name) - rank(a.name);
+            })[0];
+        const pickRank = bestPickaxe ? (bestPickaxe.name.startsWith('netherite_') ? 4 : bestPickaxe.name.startsWith('diamond_') ? 3 : bestPickaxe.name.startsWith('iron_') ? 2 : bestPickaxe.name.startsWith('stone_') ? 1 : bestPickaxe.name.startsWith('wooden_') ? 0.5 : 0) : 0;
+        if (!bestPickaxe || pickRank < ORE_TOOL_RANK[block.name]) {
+            return { ok: false, verified: false, reason: `A pickaxe of tier ${ORE_TOOL_RANK[block.name]} or higher is required; refusing to destroy this block without its drop.` };
+        }
+        const stack = bot.inventory.slots[bestPickaxe.slot];
+        if (stack) { try { await bot.equip(stack, 'hand'); equippedTool = stack; } catch { return { ok: false, verified: false, reason: 'Required pickaxe could not be equipped.' }; } }
+    } else if (target.kind === 'wood') {
         if (!TREE_LOGS.includes(block.name)) return { ok: false, verified: false, reason: 'Block is not an approved tree log.' };
         expectedDrop = block.name;
         const species = block.name.replace(/_log$/, '');
@@ -161,9 +198,6 @@ async function gatherAdventureResource(bot, target, options = {}) {
         }
     }
 
-    let previousSlot = Number.isInteger(bot.quickBarSlot) ? bot.quickBarSlot : 0;
-    const previousHeld = bot.heldItem || null;
-    let equippedTool = null;
     if (target.kind === 'wood') {
         const inventory = createInventorySnapshot(bot);
         const axe = inventory.items
