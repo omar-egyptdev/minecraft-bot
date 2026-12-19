@@ -165,3 +165,14 @@ test('mining allows diamond ore with an iron pickaxe and verifies the diamond dr
     assert.equal(result.verified, true);
     assert.equal(result.drop, 'diamond');
 });
+
+
+test('smelting batch size respects the amount of fuel available', () => {
+    const { fuelCapacity } = require('../adventure/smelting');
+    assert.equal(fuelCapacity('coal'), 8);
+    assert.equal(fuelCapacity('blaze_rod'), 12);
+    assert.equal(fuelCapacity('oak_planks'), 1);
+    const bot = makeBot(['raw_iron', 'oak_planks'], { furnace: true });
+    const plan = planSmelting(bot);
+    assert.equal(plan.count, 1);
+});
