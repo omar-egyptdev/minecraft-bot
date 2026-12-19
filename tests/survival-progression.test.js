@@ -1,0 +1,104 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { planSurvivalResourceNeed } = require('../adventure/survival');
+const { planSmelting } = require('../adventure/smelting');
+const { ORE_TOOL_RANK, scanMiningResources } = require('../adventure/resources');
+
+function makeBot(items = [], options = {}) {
+    const slots = Array(46).fill(null);
+    items.forEach((item, index) => { slots[9 + index] = { name: item, count: 16, type: 100 + index }; });
+    const position = { x: 0, y: 64, z: 0, constructor: null };
+    class Vec {
+        constructor(x, y, z) { this.x = x; this.y = y; this.z = z; }
+        offset(x,y,z) { return new Vec(this.x+x,this.y+y,this.z+z); }
+        distanceTo(other) { return Math.hypot(this.x-other.x,this.y-other.y,this.z-other.z); }
+    }
+    position.constructor = Vec;
+    return {
+        entity: { position },
+        inventory: { slots },
+        food: options.food ?? 20,
+        registry: { blocksByName: { furnace: { id: 42 } } },
+        findBlock: () => options.furnace ? { name: 'furnace', position: new Vec(1,64,0) } : null,
+        findBlocks: () => [],
+        blockAt: () => null,
+        ...options.overrides
+    };
+}
+
+test('survival planner gathers starter wood before crafting progression', () => {
+    const bot = makeBot([]);
+    const tree = { kind: 'wood', block: 'oak_log', distance: 4, standPositions: [] };
+    const plan = planSurvivalResourceNeed(bot, { wood: [tree] });
+    assert.equal(plan.action, 'gather');
+    assert.equal(plan.kind, 'wood');
+    assert.equal(plan.targets[0], tree);
+});
+
+test('wooden pickaxe is used for exposed stone and coal progression', () => {
+    const bot = makeBot(['oak_planks', 'wooden_pickaxe']);
+    const stone = { kind: 'mining', block: 'stone', distance: 3, requiredPickaxeRank: 0.5 };
+    const plan = planSurvivalResourceNeed(bot, { mining: [stone] });
+    assert.equal(plan.action, 'gather');
+    assert.equal(plan.kind, 'mining');
+    assert.equal(plan.targets[0], stone);
+});
+
+test('stone pickaxe progression selects exposed iron ore after furnace materials exist', () => {
+    const bot = makeBot(['oak_planks', 'stone_pickaxe', 'cobblestone', 'coal'], { furnace: true });
+    const iron = { kind: 'mining', block: 'iron_ore', distance: 5, requiredPickaxeRank: 1 };
+    const plan = planSurvivalResourceNeed(bot, { mining: [iron] });
+    assert.equal(plan.action, 'gather');
+    assert.equal(plan.targets[0], iron);
+});
+
+test('iron pickaxe progression selects exposed diamond ore', () => {
+    const bot = makeBot(['oak_planks', 'iron_pickaxe', 'cobblestone', 'iron_ingot'], { furnace: true });
+    const diamond = { kind: 'mining', block: 'diamond_ore', distance: 7, requiredPickaxeRank: 2 };
+    const plan = planSurvivalResourceNeed(bot, { mining: [diamond] });
+    assert.equal(plan.action, 'gather');
+    assert.equal(plan.targets[0], diamond);
+});
+
+test('low food reserve takes priority over mining', () => {
+    const bot = makeBot(['oak_planks', 'wooden_pickaxe'], { food: 7 });
+    const crop = { kind: 'food', block: 'carrots', distance: 2, standPositions: [] };
+    const stone = { kind: 'mining', block: 'stone', distance: 1, standPositions: [] };
+    const plan = planSurvivalResourceNeed(bot, { food: [crop], mining: [stone] });
+    assert.equal(plan.kind, 'food');
+    assert.equal(plan.targets[0], crop);
+});
+
+test('ore mining tiers prevent wooden pickaxes from mining iron and diamond', () => {
+    assert.equal(ORE_TOOL_RANK.coal_ore, 0.5);
+    assert.equal(ORE_TOOL_RANK.iron_ore, 1);
+    assert.equal(ORE_TOOL_RANK.diamond_ore, 2);
+});
+
+test('smelting planner prepares raw iron with a nearby furnace and available fuel', () => {
+    const bot = makeBot(['raw_iron', 'coal'], { furnace: true });
+    const plan = planSmelting(bot);
+    assert.equal(plan.actionable, true);
+    assert.equal(plan.inputName, 'raw_iron');
+    assert.equal(plan.fuelName, 'coal');
+});
+
+test('smelting planner asks for fuel instead of starting an unfueled batch', () => {
+    const bot = makeBot(['raw_iron'], { furnace: true });
+    const plan = planSmelting(bot);
+    assert.equal(plan.actionable, false);
+    assert.equal(plan.needsFuel, true);
+});
+
+test('smelting planner can revisit a furnace to collect completed output', () => {
+    const bot = makeBot([], { furnace: true });
+    const plan = planSmelting(bot);
+    assert.equal(plan.actionable, true);
+    assert.equal(plan.inputName, null);
+});
+
+test('mining scanner is exposed through the adventure resource module', () => {
+    assert.equal(typeof scanMiningResources, 'function');
+});
