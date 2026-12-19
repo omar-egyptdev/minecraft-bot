@@ -7,7 +7,9 @@ const SMELTABLE = Object.freeze([
     'raw_iron', 'raw_gold', 'raw_copper',
     'beef', 'chicken', 'porkchop', 'mutton', 'rabbit', 'potato'
 ]);
-const FUEL_PRIORITY = Object.freeze(['coal', 'charcoal', 'blaze_rod', 'oak_planks', 'spruce_planks', 'birch_planks', 'oak_log']);
+const FUEL_PRIORITY = Object.freeze(['coal', 'charcoal', 'blaze_rod', 'oak_planks', 'spruce_planks', 'birch_planks', 'jungle_planks', 'acacia_planks', 'dark_oak_planks', 'mangrove_planks', 'cherry_planks', 'oak_log', 'spruce_log', 'birch_log', 'jungle_log', 'acacia_log', 'dark_oak_log', 'mangrove_log', 'cherry_log']);
+const FUEL_CAPACITY = Object.freeze({ coal: 8, charcoal: 8, blaze_rod: 12 });
+function fuelCapacity(name) { return FUEL_CAPACITY[name] || (/_planks$/.test(name || '') || /_log$/.test(name || '') ? 1 : 1); }
 
 function count(items, name) {
     return (items || []).filter(item => item.name === name).reduce((n, item) => n + item.count, 0);
@@ -26,7 +28,7 @@ function planSmelting(bot) {
     return {
         actionable: true, action: 'smelt', furnacePosition: { x: furnaceBlock.position.x, y: furnaceBlock.position.y, z: furnaceBlock.position.z },
         inputName, fuelName, needsFuel: Boolean(inputName && !fuelName),
-        count: inputName ? Math.min(8, count(items, inputName)) : 0,
+        count: inputName ? Math.min(8, count(items, inputName), fuelName ? fuelCapacity(fuelName) : 8) : 0,
         reason: inputName ? 'Smelt ' + inputName.replace(/_/g, ' ') + (fuelName ? ' using ' + fuelName.replace(/_/g, ' ') + '.' : '; check the furnace fuel slot or gather fuel.') : 'Check the furnace for completed output.'
     };
 }
@@ -63,6 +65,7 @@ async function executeSmelting(bot, plan) {
                 const fuelStack = plan.fuelName ? inventoryStack(bot, plan.fuelName) : null;
                 if (!fuelStack) return { ok: false, verified: false, reason: 'The furnace has input but no fuel; gather coal or spare planks before continuing.' };
                 await furnace.putFuel(fuelStack.type, 1);
+                fuel = fuelStack;
                 loadedFuel = true;
             }
             return { ok: true, verified: true, processing: !loadedFuel, started: loadedFuel, reason: loadedFuel ? 'Refueled the furnace; smelting can resume.' : 'The furnace is still smelting; the bot will collect the output on a later pass.' };
@@ -72,11 +75,12 @@ async function executeSmelting(bot, plan) {
             const fuelStack = plan.fuelName ? inventoryStack(bot, plan.fuelName) : null;
             if (!fuelStack) return { ok: false, verified: false, reason: 'No furnace fuel is available; gather coal or spare planks.' };
             await furnace.putFuel(fuelStack.type, 1);
+            fuel = fuelStack;
             loadedFuel = true;
         }
         const inputStack = inventoryStack(bot, plan.inputName);
         if (!inputStack) return { ok: false, verified: false, reason: 'No ' + plan.inputName + ' remains in inventory.' };
-        await furnace.putInput(inputStack.type, Math.min(8, inputStack.count));
+        await furnace.putInput(inputStack.type, Math.min(plan.count || 8, inputStack.count, fuelCapacity(fuel?.name || plan.fuelName)));
         loadedInput = true;
         return { ok: true, verified: loadedInput || loadedFuel, started: loadedInput || loadedFuel, reason: loadedInput || loadedFuel ? 'Loaded furnace with ' + (loadedInput ? plan.inputName : 'existing input') + ' and ' + (loadedFuel ? plan.fuelName : 'existing fuel') + '; smelting continues in the background.' : 'Furnace is already processing its current batch.' };
     } catch (error) {
@@ -86,4 +90,4 @@ async function executeSmelting(bot, plan) {
     }
 }
 
-module.exports = { SMELTABLE, FUEL_PRIORITY, planSmelting, executeSmelting };
+module.exports = { SMELTABLE, FUEL_PRIORITY, FUEL_CAPACITY, fuelCapacity, planSmelting, executeSmelting };
