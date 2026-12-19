@@ -25,8 +25,9 @@ function planSmelting(bot) {
     const fuelName = FUEL_PRIORITY.find(name => count(items, name) > 0) || null;
     return {
         actionable: true, action: 'smelt', furnacePosition: { x: furnaceBlock.position.x, y: furnaceBlock.position.y, z: furnaceBlock.position.z },
-        inputName, fuelName, count: inputName ? Math.min(8, count(items, inputName)) : 0,
-        reason: inputName ? 'Smelt ' + inputName.replace(/_/g, ' ') + ' using ' + fuelName.replace(/_/g, ' ') + '.' : 'Check the furnace for completed output.'
+        inputName, fuelName, needsFuel: Boolean(inputName && !fuelName),
+        count: inputName ? Math.min(8, count(items, inputName)) : 0,
+        reason: inputName ? 'Smelt ' + inputName.replace(/_/g, ' ') + (fuelName ? ' using ' + fuelName.replace(/_/g, ' ') + '.' : '; check the furnace fuel slot or gather fuel.') : 'Check the furnace for completed output.'
     };
 }
 
@@ -55,22 +56,28 @@ async function executeSmelting(bot, plan) {
         }
 
         const input = typeof furnace.inputItem === 'function' ? furnace.inputItem() : null;
-        const fuel = typeof furnace.fuelItem === 'function' ? furnace.fuelItem() : null;
-        if (input) return { ok: true, verified: true, processing: true, reason: 'The furnace is still smelting; the bot will collect the output on a later pass.' };
-        if (!plan.inputName) return { ok: true, verified: true, idle: true, reason: 'No pending furnace output or input was found.' };
+        let fuel = typeof furnace.fuelItem === 'function' ? furnace.fuelItem() : null;
         let loadedInput = false, loadedFuel = false;
-        if (!input) {
-            const stack = inventoryStack(bot, plan.inputName);
-            if (!stack) return { ok: false, verified: false, reason: 'No ' + plan.inputName + ' remains in inventory.' };
-            await furnace.putInput(stack.type, Math.min(8, stack.count));
-            loadedInput = true;
+        if (input) {
+            if (!fuel) {
+                const fuelStack = plan.fuelName ? inventoryStack(bot, plan.fuelName) : null;
+                if (!fuelStack) return { ok: false, verified: false, reason: 'The furnace has input but no fuel; gather coal or spare planks before continuing.' };
+                await furnace.putFuel(fuelStack.type, 1);
+                loadedFuel = true;
+            }
+            return { ok: true, verified: true, processing: !loadedFuel, started: loadedFuel, reason: loadedFuel ? 'Refueled the furnace; smelting can resume.' : 'The furnace is still smelting; the bot will collect the output on a later pass.' };
         }
+        if (!plan.inputName) return { ok: true, verified: true, idle: true, reason: 'No pending furnace output or input was found.' };
         if (!fuel) {
-            const stack = inventoryStack(bot, plan.fuelName);
-            if (!stack) return { ok: false, verified: false, reason: 'No ' + plan.fuelName + ' remains in inventory.' };
-            await furnace.putFuel(stack.type, Math.min(1, stack.count));
+            const fuelStack = plan.fuelName ? inventoryStack(bot, plan.fuelName) : null;
+            if (!fuelStack) return { ok: false, verified: false, reason: 'No furnace fuel is available; gather coal or spare planks.' };
+            await furnace.putFuel(fuelStack.type, 1);
             loadedFuel = true;
         }
+        const inputStack = inventoryStack(bot, plan.inputName);
+        if (!inputStack) return { ok: false, verified: false, reason: 'No ' + plan.inputName + ' remains in inventory.' };
+        await furnace.putInput(inputStack.type, Math.min(8, inputStack.count));
+        loadedInput = true;
         return { ok: true, verified: loadedInput || loadedFuel, started: loadedInput || loadedFuel, reason: loadedInput || loadedFuel ? 'Loaded furnace with ' + (loadedInput ? plan.inputName : 'existing input') + ' and ' + (loadedFuel ? plan.fuelName : 'existing fuel') + '; smelting continues in the background.' : 'Furnace is already processing its current batch.' };
     } catch (error) {
         return { ok: false, verified: false, reason: 'Smelting operation failed: ' + error.message };
