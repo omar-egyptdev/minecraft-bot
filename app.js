@@ -1728,9 +1728,9 @@ async function runAdventureCrafting() {
     try {
         stopAutonomousMovement();
         const result = await executeAdventureCrafting(bot, latestAdventureCraftingPlan);
-        log(`[ADVENTURE] ${result.verified ? 'Craft verified' : 'Craft not verified'}: ${result.reason}`);
+        log(`[${currentMode === 'world_explorer' ? 'EXPLORER' : 'ADVENTURE'}] ${result.verified ? 'Craft verified' : 'Craft not verified'}: ${result.reason}`);
         if (result.equipment && !result.equipment.verified) {
-            log(`[ADVENTURE] Equip warning: ${result.equipment.reason}`);
+            log(`[${currentMode === 'world_explorer' ? 'EXPLORER' : 'ADVENTURE'}] Equip warning: ${result.equipment.reason}`);
         }
         adventureCraftingRetryAt = Date.now() + (result.verified ? 5000 : 12000);
         latestAdventureCraftingPlan = null;
