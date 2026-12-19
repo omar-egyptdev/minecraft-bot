@@ -62,8 +62,20 @@ function planAdventure(state = {}, options = {}) {
     }
 
     const ownerDistance = finiteOr(state.ownerDistance);
-    if (state.followOwner === true && ownerDistance !== null && ownerDistance > config.followDistance) {
-        return { goal: ADVENTURE_GOALS.FOLLOW_OWNER, actionable: true, priority: 70, reason: 'Keep the owner within companion distance.' };
+    const continuingFollow = state.previousGoal === ADVENTURE_GOALS.FOLLOW_OWNER;
+    const followExitDistance = Math.max(3.5, config.followDistance - 2.5);
+    if (state.followOwner === true && (
+        (ownerDistance !== null && ownerDistance > (continuingFollow ? followExitDistance : config.followDistance)) ||
+        (ownerDistance === null && continuingFollow)
+    )) {
+        return {
+            goal: ADVENTURE_GOALS.FOLLOW_OWNER,
+            actionable: ownerDistance !== null,
+            priority: 70,
+            reason: ownerDistance === null
+                ? 'Owner is temporarily out of view; holding the companion goal until they are visible again.'
+                : 'Keep the owner within companion distance.'
+        };
     }
 
     if (foodCount < config.foodReserve) {
@@ -129,7 +141,7 @@ function createAdventureMode(options = {}) {
             if (paused) {
                 lastPlan = { goal: ADVENTURE_GOALS.EMERGENCY_STOP, actionable: false, reason: 'Adventure Mode is paused.' };
             } else {
-                lastPlan = planAdventure(state, config);
+                lastPlan = planAdventure({ ...state, previousGoal: lastGoal }, config);
             }
             const changed = lastPlan.goal !== lastGoal;
             lastGoal = lastPlan.goal;
