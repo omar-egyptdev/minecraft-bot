@@ -63,7 +63,7 @@ async function executeSmelting(bot, plan) {
         if (input) {
             if (!fuel) {
                 const fuelStack = plan.fuelName ? inventoryStack(bot, plan.fuelName) : null;
-                if (!fuelStack) return { ok: false, verified: false, reason: 'The furnace has input but no fuel; gather coal or spare planks before continuing.' };
+                if (!fuelStack) return { ok: false, verified: false, needsFuel: true, reason: 'The furnace has input but no fuel; gather coal or spare planks before continuing.' };
                 await furnace.putFuel(fuelStack.type, 1);
                 fuel = fuelStack;
                 loadedFuel = true;
@@ -73,7 +73,7 @@ async function executeSmelting(bot, plan) {
         if (!plan.inputName) return { ok: true, verified: true, idle: true, reason: 'No pending furnace output or input was found.' };
         if (!fuel) {
             const fuelStack = plan.fuelName ? inventoryStack(bot, plan.fuelName) : null;
-            if (!fuelStack) return { ok: false, verified: false, reason: 'No furnace fuel is available; gather coal or spare planks.' };
+            if (!fuelStack) return { ok: false, verified: false, needsFuel: true, reason: 'No furnace fuel is available; gather coal or spare planks.' };
             await furnace.putFuel(fuelStack.type, 1);
             fuel = fuelStack;
             loadedFuel = true;
