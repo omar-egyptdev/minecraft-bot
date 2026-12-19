@@ -3563,7 +3563,7 @@ async function runAdventureOwnerConversation(message) {
             },
             {
                 role: 'user',
-                content: 'Owner says: ' + String(message).slice(0, 300) + '\\nLive game state: ' + JSON.stringify(state).slice(0, 5000)
+                content: 'Owner says: ' + String(message).slice(0, 300) + '\nLive game state: ' + JSON.stringify(state).slice(0, 5000)
             }
         ], false);
         const reply = typeof response?.content === 'string' ? response.content.trim() : '';
@@ -3637,7 +3637,7 @@ function handleOwnerMessage(message) {
         );
         return;
     }
-    if (lower === 'follow' || /\\bfollow\\s+me+\\b/i.test(content)) {
+    if (lower === 'follow' || /\bfollow\s+me+\b/i.test(content)) {
         if (currentMode === 'help') {
             sendOwnerMessage('Owner-follow navigation is not enabled in Help Mode yet.');
             return;
