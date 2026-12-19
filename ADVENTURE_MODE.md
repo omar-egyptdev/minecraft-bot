@@ -25,7 +25,7 @@ Adventure Mode scans a bounded local radius every five seconds. It recognizes:
 - Mature carrots, potatoes, and beetroot crops with safe adjacent standing positions.
 - Exposed stone, coal, iron, copper, gold, redstone, lapis, diamond, and emerald ore blocks with safe adjacent standing positions.
 
-Mining candidates must be exposed to dry air and not adjacent to water or lava; the bot does not dig blind tunnels or downwards to reach a resource. The existing safe pathfinder validates each route and each waypoint. Resource scans are discovery only; the separate executor rechecks the exact block and inventory immediately before mining.
+Mining candidates must be exposed to air or cave-air, not adjacent to water or lava, and with no mob within eight blocks; the bot does not dig blind tunnels or downwards to reach a resource. The existing safe pathfinder validates each route and each waypoint. Resource scans are discovery only; the separate executor rechecks the exact block and inventory immediately before mining.
 
 ## Autonomous survival and progression
 
@@ -50,7 +50,7 @@ Food safety and urgent companion behavior take priority. Adventure Mode can foll
 - The expected drop must appear in inventory before a gathering action is reported as verified.
 - Trees are selected by supported log names and nearby matching leaves. This is a heuristic, not proof that a log is naturally generated; do not enable gathering around protected player builds.
 - Crops are harvested only when mature and only when the correct replant item and farmland are verified.
-- The bot does not dig shafts, tunnel blindly, dig downward, intentionally enter caves, or attempt Nether/End progression.
+- The bot does not dig shafts, tunnel blindly, or dig downward. It may mine an already exposed cave-wall ore only when the safe pathfinder can reach a valid standing position and no mob is within eight blocks; it does not excavate cave passages or attempt Nether/End progression.
 - Storage logistics, base building, enchanting, smithing/netherite, and deep mining are not included yet.
 - ADVENTURE_GATHERING_ENABLED=false disables gathering/mining/smelting actions. Emergency stop remains authoritative.
 
