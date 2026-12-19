@@ -115,3 +115,47 @@ test('survival gathering takes priority over crafting', () => {
     });
     assert.equal(plan.goal, ADVENTURE_GOALS.GET_WOOD);
 });
+
+
+test('owner following outranks low reserve food when the owner is outside companion range', () => {
+    const plan = planAdventure({
+        spawned: true, health: 20, food: 20, foodCount: 0,
+        followOwner: true, ownerDistance: 6.2, gatheringEnabled: true, nearbyFoodCount: 2
+    });
+    assert.equal(plan.goal, ADVENTURE_GOALS.FOLLOW_OWNER);
+});
+
+test('Adventure Mode follow goal has hysteresis and does not flicker near its range boundary', () => {
+    const mode = createAdventureMode();
+    const base = {
+        spawned: true, health: 20, food: 20, foodCount: 0,
+        followOwner: true, gatheringEnabled: true, nearbyFoodCount: 2
+    };
+    const first = mode.plan({ ...base, ownerDistance: 6.2 });
+    const second = mode.plan({ ...base, ownerDistance: 5.2 });
+    const third = mode.plan({ ...base, ownerDistance: 4.1 });
+    assert.equal(first.goal, ADVENTURE_GOALS.FOLLOW_OWNER);
+    assert.equal(second.goal, ADVENTURE_GOALS.FOLLOW_OWNER);
+    assert.equal(third.goal, ADVENTURE_GOALS.FOLLOW_OWNER);
+    assert.equal(second.changed, false);
+    assert.equal(third.changed, false);
+});
+
+test('Adventure Mode releases follow only once the owner is close, then keeps the resource goal stable', () => {
+    const mode = createAdventureMode();
+    const base = { spawned: true, health: 20, food: 20, foodCount: 0, followOwner: true };
+    mode.plan({ ...base, ownerDistance: 6.2 });
+    const close = mode.plan({ ...base, ownerDistance: 3.2 });
+    const stillClose = mode.plan({ ...base, ownerDistance: 5.2 });
+    assert.equal(close.goal, ADVENTURE_GOALS.GET_FOOD);
+    assert.equal(stillClose.goal, ADVENTURE_GOALS.GET_FOOD);
+});
+
+test('temporary owner visibility loss does not discard an active follow goal', () => {
+    const mode = createAdventureMode();
+    const base = { spawned: true, health: 20, food: 20, foodCount: 0, followOwner: true };
+    mode.plan({ ...base, ownerDistance: 6.2 });
+    const hidden = mode.plan({ ...base, ownerDistance: null });
+    assert.equal(hidden.goal, ADVENTURE_GOALS.FOLLOW_OWNER);
+    assert.equal(hidden.actionable, false);
+});

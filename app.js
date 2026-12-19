@@ -90,7 +90,7 @@ const CONFIG = {
 
     owner: ownerUsername,
     protectedPlayers,
-    ownerProtected: envBoolean('OWNER_PROTECTED', false),
+    ownerProtected: envBoolean('OWNER_PROTECTED', true),
     autoFollowOwner: envBoolean('AUTO_FOLLOW_OWNER', true),
     revengeRange: envNumber('REVENGE_RANGE', 40, 8, 100),
     revengeDurationMs: envNumber('REVENGE_DURATION_MS', 90000, 10000, 600000),
@@ -3559,14 +3559,22 @@ async function runAdventureOwnerConversation(message) {
         const response = await callCloudflareAI([
             {
                 role: 'system',
-                content: 'You are the owner\'s Minecraft companion in Adventure Mode. Reply naturally in one short sentence. You may discuss the live game state supplied by the owner, but do not claim to have moved, gathered, crafted, fought, or changed modes unless the state confirms it. Never request credentials or issue server commands. The owner controls explicit mode and movement commands.'
+                content: 'You are the owner\'s Minecraft companion in Adventure Mode. Reply naturally in one short sentence. You are chat-only: never claim or imply you are jumping, moving, following, gathering, crafting, fighting, mining, or doing any physical action. Only explicit deterministic game commands can perform actions. Never invent location, health, inventory, or progress; use only supplied live state. Never request credentials or issue server commands.'
             },
             {
                 role: 'user',
                 content: 'Owner says: ' + String(message).slice(0, 300) + '\nLive game state: ' + JSON.stringify(state).slice(0, 5000)
             }
         ], false);
-        const reply = typeof response?.content === 'string' ? response.content.trim() : '';
+        let reply = typeof response?.content === 'string' ? response.content.trim() : '';
+        // Never let generated text claim a physical action that the bot did not execute.
+        const claimsAction = /\b(?:i(?:'m| am)\s+(?:jumping|moving|running|walking|mining|gathering|crafting|following|fighting|attacking)|i\s+(?:jumped|moved|gathered|crafted|fought|attacked))\b/i.test(reply);
+        const claimsProximity = /\b(?:i(?:'m| am)\s+(?:right here|at your side|with you|next to you)|i can see you)\b/i.test(reply);
+        const ownerDistance = state.owner?.distance;
+        if (claimsAction || (claimsProximity && (!Number.isFinite(ownerDistance) || ownerDistance > 4.5))) {
+            const goal = latestAdventurePlan?.goal || 'checking the area';
+            reply = 'I am here. My current goal is ' + goal.replace(/_/g, ' ') + '.';
+        }
         sendOwnerMessage(reply || 'I am here. Ask me to follow you or check adventure status.');
     } catch (error) {
         log('[ADVENTURE] Owner conversation failed: ' + error.message);
@@ -3637,6 +3645,32 @@ function handleOwnerMessage(message) {
         );
         return;
     }
+    if (currentMode === 'adventure' && /^(?:come|come here|come to me|follow me+|follow)$/i.test(content)) {
+        followOwner = true;
+        const owner = getOwnerPlayer();
+        if (owner?.entity?.position) {
+            runFollowOwner();
+            sendOwnerMessage('Coming to you. I will follow the safe path.');
+        } else {
+            sendOwnerMessage('I will follow when I can see you.');
+        }
+        return;
+    }
+    if (currentMode === 'adventure' && /^(?:jump|jump please|hop)$/i.test(content)) {
+        if (!spawned || !bot.entity) {
+            sendOwnerMessage('I cannot jump while disconnected.');
+        } else if (bot.entity.onGround === false) {
+            sendOwnerMessage('I am airborne; I will jump when I land.');
+        } else {
+            setControl('jump', true);
+            setTimeout(() => {
+                if (spawned && bot.entity) setControl('jump', false);
+            }, 300);
+            sendOwnerMessage('Jump input sent.');
+        }
+        return;
+    }
+
     if (lower === 'follow' || /\bfollow\s+me+\b/i.test(content)) {
         if (currentMode === 'help') {
             sendOwnerMessage('Owner-follow navigation is not enabled in Help Mode yet.');
