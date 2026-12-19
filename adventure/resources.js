@@ -35,10 +35,14 @@ const ORE_TOOL_RANK = Object.freeze({
 });
 function exposedMiningBlock(bot, position) {
     const sides = [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
-    return sides.some(([dx,dy,dz]) => {
+    let exposed = false;
+    for (const [dx,dy,dz] of sides) {
         const adjacent = blockAt(bot, { x: position.x + dx, y: position.y + dy, z: position.z + dz });
-        return adjacent && ['air','cave_air','void_air','water'].includes(adjacent.name);
-    });
+        if (!adjacent) continue;
+        if (['lava', 'flowing_lava', 'water', 'flowing_water'].includes(adjacent.name)) return false;
+        if (adjacent.name === 'air') exposed = true;
+    }
+    return exposed;
 }
 function scanMiningResources(bot, options = {}) {
     if (!bot?.entity?.position || typeof bot.findBlocks !== 'function') return [];
