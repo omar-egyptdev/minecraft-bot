@@ -168,6 +168,8 @@ let latestSmeltingPlan = null;
 let lastSmeltingPlanAt = 0;
 let smeltingBusy = false;
 let smeltingRetryAt = 0;
+let lastSurvivalLogAt = 0;
+let lastSurvivalLogMessage = '';
 const adventureExploration = createExplorationState();
 const adventureWorldMemory = createWorldMemory({ maxRecords: 64, staleAfterMs: 30 * 60 * 1000, depletedCooldownMs: 5 * 60 * 1000 });
 const adventureSafeReturn = createSafeReturnState();
@@ -1844,7 +1846,12 @@ async function runAutonomousSurvivalStep() {
 
     const need = planSurvivalResourceNeed(bot, latestAdventureResources || {});
     if (need.action === 'gather' && Array.isArray(need.targets) && need.targets.length) {
-        logOnce('[SURVIVAL] ' + need.reason, 'survival:' + need.kind + ':' + need.reason, 15000);
+        const survivalMessage = '[SURVIVAL] ' + need.reason;
+        if (survivalMessage !== lastSurvivalLogMessage || Date.now() - lastSurvivalLogAt >= 15000) {
+            log(survivalMessage);
+            lastSurvivalLogMessage = survivalMessage;
+            lastSurvivalLogAt = Date.now();
+        }
         runAdventureNavigation(need.targets);
         await runAdventureGathering(need.targets);
         return true;
