@@ -168,6 +168,7 @@ let latestSmeltingPlan = null;
 let lastSmeltingPlanAt = 0;
 let smeltingBusy = false;
 let smeltingRetryAt = 0;
+let smeltingNeedsFuel = false;
 let lastSurvivalLogAt = 0;
 let lastSurvivalLogMessage = '';
 const adventureExploration = createExplorationState();
@@ -1827,7 +1828,9 @@ async function runAutonomousSurvivalStep() {
         smeltingBusy = true;
         try {
             const result = await executeSmelting(bot, latestSmeltingPlan);
+            if (result.needsFuel) smeltingNeedsFuel = true;
             if (result.started || result.collected) {
+                smeltingNeedsFuel = false;
                 log('[SURVIVAL] ' + result.reason);
                 smeltingRetryAt = Date.now() + 2500;
                 lastSmeltingPlanAt = 0;
@@ -1844,6 +1847,22 @@ async function runAutonomousSurvivalStep() {
             smeltingRetryAt = Date.now() + 15000;
         } finally {
             smeltingBusy = false;
+        }
+    }
+
+    if (smeltingNeedsFuel) {
+        const fuelTargets = (latestAdventureResources?.mining || []).filter(target =>
+            target.block === 'coal_ore' || target.block === 'deepslate_coal_ore');
+        if (fuelTargets.length) {
+            const survivalMessage = '[SURVIVAL] Gathering exposed coal to restart the furnace.';
+            if (survivalMessage !== lastSurvivalLogMessage || Date.now() - lastSurvivalLogAt >= 15000) {
+                log(survivalMessage);
+                lastSurvivalLogMessage = survivalMessage;
+                lastSurvivalLogAt = Date.now();
+            }
+            runAdventureNavigation(fuelTargets);
+            await runAdventureGathering(fuelTargets);
+            return true;
         }
     }
 
