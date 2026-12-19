@@ -1,7 +1,7 @@
 'use strict';
 
 const { createInventorySnapshot } = require('../help/inventory');
-const { FOOD_CROPS, TREE_LOGS, ORE_TOOL_RANK } = require('./resources');
+const { FOOD_CROPS, TREE_LOGS, ORE_TOOL_RANK, hasNearbyMob } = require('./resources');
 
 const CROP_DROPS = Object.freeze({
     wheat: 'wheat',
@@ -141,7 +141,7 @@ async function gatherAdventureResource(bot, target, options = {}) {
             if (adjacent && ['lava', 'flowing_lava', 'water', 'flowing_water'].includes(adjacent.name)) hazardousFace = true;
             if (adjacent?.name === 'air') exposed = true;
         }
-        if (!exposed || hazardousFace) return { ok: false, verified: false, reason: 'Mining target is no longer safely exposed; refusing to dig into solid or hazardous blocks.' };
+        if (!exposed || hazardousFace || hasNearbyMob(bot, target.position, 8)) return { ok: false, verified: false, reason: 'Mining target is no longer safely exposed or a mob is nearby; refusing to dig.' };
         const drops = {
             stone: 'cobblestone', coal_ore: 'coal', deepslate_coal_ore: 'coal',
             iron_ore: 'raw_iron', deepslate_iron_ore: 'raw_iron',
