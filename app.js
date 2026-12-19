@@ -3568,7 +3568,10 @@ async function runAdventureOwnerConversation(message) {
         ], false);
         let reply = typeof response?.content === 'string' ? response.content.trim() : '';
         // Never let generated text claim a physical action that the bot did not execute.
-        if (/\b(?:i(?:'m| am)\s+(?:jumping|moving|running|walking|mining|gathering|crafting|following|fighting|attacking)|i\s+(?:jumped|moved|gathered|crafted|fought|attacked))\b/i.test(reply)) {
+        const claimsAction = /\b(?:i(?:'m| am)\s+(?:jumping|moving|running|walking|mining|gathering|crafting|following|fighting|attacking)|i\s+(?:jumped|moved|gathered|crafted|fought|attacked))\b/i.test(reply);
+        const claimsProximity = /\b(?:i(?:'m| am)\s+(?:right here|at your side|with you|next to you)|i can see you)\b/i.test(reply);
+        const ownerDistance = state.owner?.distance;
+        if (claimsAction || (claimsProximity && (!Number.isFinite(ownerDistance) || ownerDistance > 4.5))) {
             const goal = latestAdventurePlan?.goal || 'checking the area';
             reply = 'I am here. My current goal is ' + goal.replace(/_/g, ' ') + '.';
         }
@@ -3663,7 +3666,7 @@ function handleOwnerMessage(message) {
             setTimeout(() => {
                 if (spawned && bot.entity) setControl('jump', false);
             }, 300);
-            sendOwnerMessage('Jump command executed.');
+            sendOwnerMessage('Jump input sent.');
         }
         return;
     }
