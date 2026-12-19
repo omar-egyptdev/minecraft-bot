@@ -60,11 +60,11 @@ function scanMiningResources(bot, options = {}) {
         ['diamond_ore', 'deepslate_diamond_ore'],
         ['copper_ore', 'deepslate_copper_ore', 'gold_ore', 'deepslate_gold_ore', 'redstone_ore', 'deepslate_redstone_ore', 'lapis_ore', 'deepslate_lapis_ore', 'emerald_ore', 'deepslate_emerald_ore']
     ];
-    const perGroup = Math.max(1, Math.ceil(maxTargets / groups.length));
+    const perGroup = 1;
     const result = [];
     for (const names of groups) {
         let added = 0;
-        for (const position of findPositions(bot, names, radius, perGroup * 4)) {
+        for (const position of findPositions(bot, names, radius, perGroup * 3)) {
             const block = blockAt(bot, position);
             if (!block || !names.includes(block.name) || block.diggable === false) continue;
             if (!exposedMiningBlock(bot, position)) continue;
