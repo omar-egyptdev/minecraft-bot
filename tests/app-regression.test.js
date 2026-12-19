@@ -349,3 +349,22 @@ test('Adventure Mode has deterministic come and jump commands', () => {
     assert.ok(app.includes(String.raw`currentMode === 'adventure' && /^(?:jump|jump please|hop)$/i.test(content)`));
     assert.match(app, /Jump input sent/);
 });
+
+
+test('autonomous survival progression is shared by Adventure and World Explorer, not Help Mode', () => {
+    assert.match(app, /require\('\.\/adventure\/survival'\)/);
+    assert.match(app, /require\('\.\/adventure\/smelting'\)/);
+    assert.match(app, /if \(await runAutonomousSurvivalStep\(\)\) return;/);
+    assert.match(app, /!\['adventure', 'world_explorer'\]\.includes\(currentMode\)/);
+    assert.match(app, /runAdventureGathering\(need\.targets\)/);
+    assert.match(app, /runAdventureCrafting\(\)/);
+    assert.match(app, /executeSmelting\(bot, latestSmeltingPlan\)/);
+    assert.match(app, /currentMode === 'world_explorer' \|\| adventureResourceTargetMissing/);
+});
+
+test('World Explorer status reports survival progression and mining is bounded to exposed blocks', () => {
+    assert.match(app, /Survival: ' \+ \(pickaxe\?\.name/);
+    assert.match(app, /scanMiningResources/);
+    assert.match(app, /exposedMiningBlock/);
+    assert.match(app, /Never dig blind tunnels or downwards/);
+});
