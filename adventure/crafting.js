@@ -38,7 +38,13 @@ function safeCraftPlan(bot, itemName, count = 1) {
     const plan = planCrafting(bot, itemName, count);
     if (!plan.ok) return { ok: false, plan, reason: plan.reason };
     const approval = inspectCraftingApproval(bot, itemName, count);
-    if (!approval.ok) return { ok: false, plan, approval, reason: approval.reason };
+    if (!approval.ok) {
+        const diamondToolOnly = /^diamond_(?:pickaxe|axe|shovel)$/.test(String(itemName)) &&
+            approval.requiresApproval === true && Array.isArray(approval.protectedItems) &&
+            approval.protectedItems.length > 0 && approval.protectedItems.every(item => item.name === 'diamond');
+        if (!diamondToolOnly) return { ok: false, plan, approval, reason: approval.reason };
+        return { ok: true, plan, approval, allowProtectedIngredients: true, reason: 'Owner-authorized progression may spend diamonds only on a direct diamond tool upgrade.' };
+    }
     return { ok: true, plan, approval };
 }
 
@@ -100,7 +106,8 @@ function planAdventureCrafting(bot) {
             if (!candidate.ok) continue;
             return {
                 actionable: true, action: 'craft', itemName, count: 1, stage: 'tool',
-                role, reason: `Craft a ${itemName.replace(/_/g, ' ')} as an available upgrade.`,
+                role, allowProtectedIngredients: candidate.allowProtectedIngredients === true,
+                reason: `Craft a ${itemName.replace(/_/g, ' ')} as an available upgrade.`,
                 plan: candidate.plan
             };
         }
@@ -194,7 +201,7 @@ async function executeAdventureCrafting(bot, action) {
     if (!action || action.action !== 'craft' || !action.itemName) {
         return { ok: false, verified: false, reason: 'No valid Adventure crafting action was supplied.' };
     }
-    const result = await executeCrafting(bot, action.itemName, action.count || 1);
+    const result = await executeCrafting(bot, action.itemName, action.count || 1, { allowProtectedIngredients: action.allowProtectedIngredients === true });
     if (!result.verified) return result;
 
     let equipment = null;
