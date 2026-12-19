@@ -47,6 +47,7 @@ function planSurvivalResourceNeed(bot, resources = {}) {
     const stonePick = items.some(item => item.name === 'stone_pickaxe') || bestPickaxeRank(items) >= 1;
     const ironPick = bestPickaxeRank(items) >= 2;
     const cobble = count(items, 'cobblestone');
+    const furnaceReady = has('furnace') || Boolean(findNearbyBlock(bot, 'furnace', 5));
     const rawIron = count(items, 'raw_iron');
     const rawSmeltables = rawIron + count(items, 'raw_gold') + count(items, 'raw_copper');
     const iron = count(items, 'iron_ingot');
@@ -63,7 +64,7 @@ function planSurvivalResourceNeed(bot, resources = {}) {
         const target = nearest(mining, item => item.block === 'stone' || item.block === 'coal_ore' || item.block === 'deepslate_coal_ore');
         return target.length ? { action: 'gather', kind: 'mining', targets: target, reason: 'Mine exposed stone with the wooden pickaxe to unlock stone tools.' } : { action: 'explore', reason: 'Searching for exposed stone.' };
     }
-    if (!has('furnace') && cobble < 8) {
+    if (!furnaceReady && cobble < 8) {
         const target = nearest(mining, item => item.block === 'stone');
         return target.length ? { action: 'gather', kind: 'mining', targets: target, reason: 'Collect cobblestone for a furnace.' } : { action: 'explore', reason: 'Searching for exposed stone to craft a furnace.' };
     }
