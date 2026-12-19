@@ -1,6 +1,7 @@
 'use strict';
 
 const { createInventorySnapshot } = require('../help/inventory');
+const { findNearbyBlock } = require('./crafting');
 
 function count(items, name) {
     return (items || []).filter(item => item.name === name).reduce((sum, item) => sum + item.count, 0);
@@ -61,8 +62,13 @@ function planSurvivalResourceNeed(bot, resources = {}) {
         const target = nearest(mining, item => item.block === 'stone');
         return target.length ? { action: 'gather', kind: 'mining', targets: target, reason: 'Collect cobblestone for a furnace.' } : { action: 'explore', reason: 'Searching for exposed stone to craft a furnace.' };
     }
-    if (rawIron > 0) {
+    const furnaceReady = has('furnace') || Boolean(findNearbyBlock(bot, 'furnace', 5));
+    if (rawIron > 0 && furnaceReady) {
         return { action: 'smelt', reason: 'Raw iron is ready for furnace processing.' };
+    }
+    if (rawIron > 0 && !furnaceReady && cobble < 8) {
+        const target = nearest(mining, item => item.block === 'stone');
+        return target.length ? { action: 'gather', kind: 'mining', targets: target, reason: 'Collect cobblestone to craft a furnace for the raw iron.' } : { action: 'explore', reason: 'Searching for exposed stone to craft a furnace.' };
     }
     if (!ironPick && iron < 3) {
         if (!coal && mining.some(item => item.block === 'coal_ore' || item.block === 'deepslate_coal_ore')) {
