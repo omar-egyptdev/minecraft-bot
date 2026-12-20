@@ -8,7 +8,7 @@ const HOSTILE_MOBS = new Set([
     'endermite', 'evoker', 'ghast', 'guardian', 'hoglin', 'husk', 'magma_cube',
     'phantom', 'piglin_brute', 'pillager', 'ravager', 'shulker', 'silverfish',
     'skeleton', 'slime', 'spider', 'stray', 'vex', 'vindicator', 'witch',
-    'wither_skeleton', ' zoglin', 'zoglin', 'zombie', 'zombie_villager'
+    'wither_skeleton', 'zoglin', 'zombie', 'zombie_villager'
 ]);
 const FOOD_ANIMALS = new Set(['cow', 'pig', 'sheep', 'chicken', 'rabbit']);
 const EXPLOSIVE_MOBS = new Set(['creeper']);
@@ -27,7 +27,7 @@ function hasUsableFood(slots) {
     return slots.some(item => item && Number(item.count) > 0 && (
         /^(?:cooked_|baked_)/.test(item.name || '') ||
         ['steak', 'bread', 'golden_carrot', 'golden_apple', 'carrot', 'apple',
-            'melon', 'pumpkin_pie', 'cookie', 'beetroot', 'potato', 'beetroot_soup'].includes(item.name)
+            'melon', 'pumpkin_pie', 'raw_beef', 'raw_porkchop', 'raw_chicken', 'raw_mutton', 'raw_rabbit', 'raw_cod', 'raw_salmon', 'cookie', 'beetroot', 'potato', 'beetroot_soup'].includes(item.name)
     ));
 }
 
