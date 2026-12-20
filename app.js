@@ -1527,7 +1527,7 @@ async function runAutonomousMobCombat() {
         // Do not attempt a blind retreat when health is critical; hold position
         // and let the mode's existing recovery/safe-return policy take over.
         stopAutonomousMovement();
-        return true;
+        return currentMode === 'help';
     }
 
     if (target.kind === 'defense' && target.explosive) {
