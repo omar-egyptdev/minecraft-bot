@@ -1548,6 +1548,7 @@ async function runAutonomousMobCombat() {
     if (distance <= CONFIG.attackRange) {
         setControl('back', false);
         setControl('forward', false);
+        if (Date.now() - lastAttackAt < CONFIG.attackIntervalMs) return true;
         const result = attackEntity(target.entity, target.kind === 'defense' ? 'MOB_DEFENSE' : 'MOB_HUNT');
         if (result.ok && Date.now() - (target.kind === 'defense' ? (lastMobDefenseLogAt || 0) : (lastMobHuntLogAt || 0)) > 5000) {
             if (target.kind === 'defense') lastMobDefenseLogAt = Date.now();
