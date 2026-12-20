@@ -1518,6 +1518,7 @@ async function runAutonomousMobCombat() {
         allowHunting: canHunt,
         defenseRange: CONFIG.mobDefenseRange,
         huntRange: CONFIG.mobHuntRange,
+        huntFoodThreshold: CONFIG.mobHuntFoodThreshold,
         minimumCombatHealth: CONFIG.mobCombatMinHealth,
         hasQueuedOwnerWork: helpHasQueuedWork
     });
