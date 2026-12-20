@@ -1515,7 +1515,16 @@ async function runAutonomousMobCombat() {
     if (!target) return false;
 
     const distance = distanceBetween(bot.entity.position, target.entity.position);
-    if (target.kind === 'defense' && target.entity.name === 'creeper') {
+    if (target.kind === 'retreat') {
+        faceEntity(target.entity);
+        setControl('forward', false);
+        setControl('back', true);
+        setControl('sprint', false);
+        setControl('jump', false);
+        return true;
+    }
+
+    if (target.kind === 'defense' && target.explosive) {
         // Creepers are not safe melee targets: create distance instead of walking into the fuse.
         if (distance <= 5.5) {
             setControl('forward', false);
