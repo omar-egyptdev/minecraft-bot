@@ -1,10 +1,11 @@
 'use strict';
 
 const UNSUPPORTED_CLAIMS = [
-    /\bI(?:'m| am)\s+(?:walking|moving|running|jumping|mining|gathering|crafting|following|fighting|attacking|exploring|heading out|travelling|traveling)\b/i,
+    /\bI(?:'m| am)\s+(?:walking|moving|running|jumping|mining|gathering|crafting|following|fighting|attacking|exploring|heading(?: out| to)?|going|travelling|traveling|approaching)\b/i,
+    /\bI(?:'m| am)\s+(?:in|at|near|inside|outside)\b/i,
     /\bI\s+(?:walked|moved|ran|jumped|mined|gathered|crafted|followed|fought|attacked|found|discovered|reached|visited|collected|killed|saw)\b/i,
-    /\bI can see\b/i,
-    /\b(?:a|the)\s+(?:cave|forest|village|mountain|desert|ocean|river|stronghold|portal|structure|biome)\b/i,
+    /\bI(?: can)? see\b/i,
+    /\b(?:caves?|forests?|villages?|mountains?|deserts?|oceans?|rivers?|strongholds?|portals?|structures?|biomes?)\b/i,
     /\b(?:my health|my hunger|my inventory|my coordinates|my position)\b/i
 ];
 
