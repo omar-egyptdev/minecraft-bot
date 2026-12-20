@@ -10,8 +10,9 @@ const UNSUPPORTED_CLAIMS = [
 
 function validateCompanionReply(value, maxLength = 180) {
     if (typeof value !== 'string') return null;
-    const reply = value.replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
-    if (!reply || reply.length > maxLength || reply.startsWith('/')) return null;
+    if (/[\r\n]/.test(value)) return null;
+    const reply = value.replace(/\s+/g, ' ').trim();
+    if (!reply || reply.length > maxLength || /(?:^|\s)\//.test(reply)) return null;
     if (UNSUPPORTED_CLAIMS.some(pattern => pattern.test(reply))) return null;
     return reply;
 }
