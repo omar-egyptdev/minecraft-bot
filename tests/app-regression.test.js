@@ -301,6 +301,8 @@ test('World Explorer sends no speculative fallback chat when AI fails and respec
     assert.match(app, /Discarded an empty or ungrounded companion reply/);
     assert.doesNotMatch(app, /Sorry, I missed that\. I am still exploring/);
     assert.doesNotMatch(app, /Hey ' \+ sender \+ '! I am out exploring/);
+    assert.doesNotMatch(app, /I am still following the safe route I found/);
+    assert.match(app, /Suppressed a repeated companion reply/);
 });
 
 test('companion chat is filtered for unsupported movement and world-state claims', () => {
