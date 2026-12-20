@@ -19,6 +19,8 @@ const { scanAdventureResources } = require('./adventure/resources');
 const { planResourceApproach, validateAdventureWaypoint } = require('./adventure/navigation');
 const { gatherAdventureResource } = require('./adventure/gathering');
 const { planAdventureCrafting, executeAdventureCrafting } = require('./adventure/crafting');
+const { planSurvivalResourceNeed } = require('./adventure/survival');
+const { planSmelting, executeSmelting } = require('./adventure/smelting');
 const { createExplorationState, startExploration, planExplorationTarget, markExplorationVisited, markExplorationFailed, resetExploration, explorationStatus } = require('./adventure/exploration');
 const { createWorldMemory, updateWorldMemory, recordResourceOutcome, worldMemoryStatus, resetWorldMemory } = require('./adventure/world-memory');
 const { createSafeReturnState, startSafeReturnSession, resetSafeReturn, getSafeReturnTrigger, requestSafeReturn, planSafeReturn, markSafeReturnBlocked, markSafeReturnArrived, safeReturnStatus } = require('./adventure/safe-return');
@@ -127,7 +129,7 @@ const CONFIG = {
     helpFoodThreshold: envNumber('HELP_FOOD_THRESHOLD', 12, 4, 19),
     adventureAutoEat: envBoolean('ADVENTURE_AUTO_EAT', true),
     adventureFoodThreshold: envNumber('ADVENTURE_FOOD_THRESHOLD', 12, 4, 19),
-    // Keep destructive gathering disabled until the owner validates live MineBerry navigation.
+    // Safe, exposed-resource gathering is shared by Adventure and World Explorer.
     adventureGatheringEnabled: envBoolean('ADVENTURE_GATHERING_ENABLED', true),
     adventureExplorationEnabled: envBoolean('ADVENTURE_EXPLORATION_ENABLED', true),
     adventureExploreRadius: envNumber('ADVENTURE_EXPLORE_RADIUS', 16, 8, 20),
@@ -162,6 +164,13 @@ let latestAdventureCraftingPlan = null;
 let lastAdventureCraftingPlanAt = 0;
 let adventureCraftingBusy = false;
 let adventureCraftingRetryAt = 0;
+let latestSmeltingPlan = null;
+let lastSmeltingPlanAt = 0;
+let smeltingBusy = false;
+let smeltingRetryAt = 0;
+let smeltingNeedsFuel = false;
+let lastSurvivalLogAt = 0;
+let lastSurvivalLogMessage = '';
 const adventureExploration = createExplorationState();
 const adventureWorldMemory = createWorldMemory({ maxRecords: 64, staleAfterMs: 30 * 60 * 1000, depletedCooldownMs: 5 * 60 * 1000 });
 const adventureSafeReturn = createSafeReturnState();
@@ -1477,6 +1486,7 @@ async function autonomousTick() {
             log('[EXPLORER] Health recovered. Resuming the journey.');
         }
         if (await maybeAdventureEat()) { resetAdventureNavigation(); stopAutonomousMovement(); return; }
+        if (await runAutonomousSurvivalStep()) return;
         runWorldExplorerTick();
         return;
     }
@@ -1549,6 +1559,7 @@ async function autonomousTick() {
             await runAdventureCrafting();
             return;
         }
+        if (await runAutonomousSurvivalStep()) return;
         const needsExplorationForResources =
             (latestAdventurePlan?.goal === ADVENTURE_GOALS.GET_FOOD && !latestAdventureResources?.food?.length) ||
             (latestAdventurePlan?.goal === ADVENTURE_GOALS.GET_WOOD && !latestAdventureResources?.wood?.length);
@@ -1711,16 +1722,16 @@ function resetAdventureNavigation() {
 
 async function runAdventureCrafting() {
     if (adventureCraftingBusy || Date.now() < adventureCraftingRetryAt ||
-        currentMode !== 'adventure' || emergencyStopped || !spawned ||
+        !['adventure', 'world_explorer'].includes(currentMode) || emergencyStopped || !spawned ||
         !latestAdventureCraftingPlan?.actionable) return false;
 
     adventureCraftingBusy = true;
     try {
         stopAutonomousMovement();
         const result = await executeAdventureCrafting(bot, latestAdventureCraftingPlan);
-        log(`[ADVENTURE] ${result.verified ? 'Craft verified' : 'Craft not verified'}: ${result.reason}`);
+        log(`[${currentMode === 'world_explorer' ? 'EXPLORER' : 'ADVENTURE'}] ${result.verified ? 'Craft verified' : 'Craft not verified'}: ${result.reason}`);
         if (result.equipment && !result.equipment.verified) {
-            log(`[ADVENTURE] Equip warning: ${result.equipment.reason}`);
+            log(`[${currentMode === 'world_explorer' ? 'EXPLORER' : 'ADVENTURE'}] Equip warning: ${result.equipment.reason}`);
         }
         adventureCraftingRetryAt = Date.now() + (result.verified ? 5000 : 12000);
         latestAdventureCraftingPlan = null;
@@ -1738,7 +1749,7 @@ async function runAdventureCrafting() {
 
 async function runAdventureGathering(targets) {
     if (!CONFIG.adventureGatheringEnabled || adventureGatheringBusy ||
-        Date.now() < adventureGatheringRetryAt || currentMode !== 'adventure' ||
+        Date.now() < adventureGatheringRetryAt || !['adventure', 'world_explorer'].includes(currentMode) ||
         emergencyStopped || !spawned || !bot.entity?.position ||
         !Array.isArray(targets) || !targets.length) return false;
 
@@ -1762,9 +1773,9 @@ async function runAdventureGathering(targets) {
             replant: true
         });
         recordResourceOutcome(adventureWorldMemory, target, result);
-        log(`[ADVENTURE] ${result.verified ? 'Gather verified' : 'Gather not verified'}: ${result.reason}`);
+        log(`[${currentMode === 'world_explorer' ? 'EXPLORER' : 'ADVENTURE'}] ${result.verified ? 'Gather verified' : 'Gather not verified'}: ${result.reason}`);
         if (result.replant && !result.replant.verified) {
-            log(`[ADVENTURE] Crop replant warning: ${result.replant.reason}`);
+            log(`[${currentMode === 'world_explorer' ? 'EXPLORER' : 'ADVENTURE'}] Crop replant warning: ${result.replant.reason}`);
         }
         adventureGatheringRetryAt = Date.now() + (result.verified ? 2500 : 8000);
         latestAdventureResources = null;
@@ -1780,6 +1791,96 @@ async function runAdventureGathering(targets) {
         adventureGatheringBusy = false;
         stopAutonomousMovement();
     }
+}
+
+
+async function runAutonomousSurvivalStep() {
+    if (!['adventure', 'world_explorer'].includes(currentMode) ||
+        emergencyStopped || !spawned || !bot.entity?.position) return false;
+
+    const now = Date.now();
+    if (CONFIG.adventureGatheringEnabled && now - lastAdventureResourceScanAt >= 5000) {
+        const scan = scanAdventureResources(bot, { maxDistance: 12, maxTargets: 6 });
+        latestAdventureResources = updateWorldMemory(adventureWorldMemory, scan);
+        lastAdventureResourceScanAt = now;
+    }
+    if (now - lastAdventureCraftingPlanAt >= 5000) {
+        latestAdventureCraftingPlan = planAdventureCrafting(bot);
+        lastAdventureCraftingPlanAt = now;
+    }
+    if (CONFIG.adventureGatheringEnabled && now - lastSmeltingPlanAt >= 2500) {
+        latestSmeltingPlan = planSmelting(bot);
+        lastSmeltingPlanAt = now;
+    }
+
+    // World Explorer owns its own journey; it may perform bounded survival work
+    // between waypoint legs. Adventure's planner handles crafting at its priority.
+    const adventureResourceTargetMissing = currentMode === 'adventure' &&
+        ((latestAdventurePlan?.goal === ADVENTURE_GOALS.GET_WOOD && !latestAdventureResources?.wood?.length) ||
+         (latestAdventurePlan?.goal === ADVENTURE_GOALS.GET_FOOD && !latestAdventureResources?.food?.length));
+    if ((currentMode === 'world_explorer' || adventureResourceTargetMissing) && latestAdventureCraftingPlan?.actionable &&
+        !adventureCraftingBusy && now >= adventureCraftingRetryAt) {
+        await runAdventureCrafting();
+        return true;
+    }
+
+    if (!CONFIG.adventureGatheringEnabled) return false;
+
+    if (latestSmeltingPlan?.actionable && !smeltingBusy && now >= smeltingRetryAt) {
+        smeltingBusy = true;
+        try {
+            const result = await executeSmelting(bot, latestSmeltingPlan);
+            if (result.needsFuel) smeltingNeedsFuel = true;
+            if (result.started || result.collected) {
+                smeltingNeedsFuel = false;
+                log('[SURVIVAL] ' + result.reason);
+                smeltingRetryAt = Date.now() + 2500;
+                lastSmeltingPlanAt = 0;
+                return true;
+            }
+            if (!result.processing && !result.idle && !result.verified) {
+                log('[SURVIVAL] Smelting paused: ' + result.reason);
+                smeltingRetryAt = Date.now() + 10000;
+            } else {
+                smeltingRetryAt = Date.now() + 8000;
+            }
+        } catch (error) {
+            log('[SURVIVAL] Smelting stopped after an error: ' + error.message);
+            smeltingRetryAt = Date.now() + 15000;
+        } finally {
+            smeltingBusy = false;
+        }
+    }
+
+    if (smeltingNeedsFuel) {
+        const fuelTargets = (latestAdventureResources?.mining || []).filter(target =>
+            target.block === 'coal_ore' || target.block === 'deepslate_coal_ore');
+        if (fuelTargets.length) {
+            const survivalMessage = '[SURVIVAL] Gathering exposed coal to restart the furnace.';
+            if (survivalMessage !== lastSurvivalLogMessage || Date.now() - lastSurvivalLogAt >= 15000) {
+                log(survivalMessage);
+                lastSurvivalLogMessage = survivalMessage;
+                lastSurvivalLogAt = Date.now();
+            }
+            runAdventureNavigation(fuelTargets);
+            await runAdventureGathering(fuelTargets);
+            return true;
+        }
+    }
+
+    const need = planSurvivalResourceNeed(bot, latestAdventureResources || {});
+    if (need.action === 'gather' && Array.isArray(need.targets) && need.targets.length) {
+        const survivalMessage = '[SURVIVAL] ' + need.reason;
+        if (survivalMessage !== lastSurvivalLogMessage || Date.now() - lastSurvivalLogAt >= 15000) {
+            log(survivalMessage);
+            lastSurvivalLogMessage = survivalMessage;
+            lastSurvivalLogAt = Date.now();
+        }
+        runAdventureNavigation(need.targets);
+        await runAdventureGathering(need.targets);
+        return true;
+    }
+    return false;
 }
 
 function runAdventureNavigation(targets, options = {}) {
@@ -2102,16 +2203,19 @@ function formatAdventureStatus() {
     const plan = latestAdventurePlan || { goal: 'waiting', reason: 'Adventure Mode has not planned yet.' };
     const resources = latestAdventureResources;
     const resourceSummary = resources?.available
-        ? `Nearby scan (${resources.scanRadius} blocks): ${resources.counts.wood} tree(s), ${resources.counts.food} mature crop(s).`
+        ? `Nearby scan (${resources.scanRadius} blocks): ${resources.counts.wood} tree(s), ${resources.counts.food} mature crop(s), ${resources.counts.mining || 0} exposed stone/ore block(s).`
         : 'Nearby resource scan is not available yet.';
     const nearest = resources?.wood?.[0]
         ? `Nearest tree: ${resources.wood[0].block} at ${resources.wood[0].distance} blocks.`
         : resources?.food?.[0]
             ? `Nearest mature crop: ${resources.food[0].block} at ${resources.food[0].distance} blocks.`
-            : '';
+            : resources?.mining?.[0]
+                ? `Nearest exposed mining target: ${resources.mining[0].block} at ${resources.mining[0].distance} blocks.`
+                : '';
     const craftingSummary = latestAdventureCraftingPlan?.reason
         ? `Crafting: ${latestAdventureCraftingPlan.reason}`
         : '';
+    const smeltingSummary = latestSmeltingPlan?.reason ? `Smelting: ${latestSmeltingPlan.reason}` : '';
     const exploration = explorationStatus(adventureExploration);
     const explorationSummary = `Exploration: ${CONFIG.adventureExplorationEnabled ? 'enabled' : 'disabled'}, radius ${exploration.radius}, ${exploration.visited} waypoint(s) visited${latestAdventureExplorationTarget ? ', moving to a safe waypoint' : ''}.`;
     const memory = worldMemoryStatus(adventureWorldMemory);
@@ -2126,7 +2230,7 @@ function formatAdventureStatus() {
                 : recovery.requested
                     ? `Safe return: ${recovery.returning ? 'returning' : 'waiting to retry'} — ${recovery.reason}.`
                     : 'Safe return: ready; starting point recorded.';
-    return `Adventure ${currentMode === 'adventure' ? 'active' : 'inactive'}; goal ${plan.goal}: ${plan.reason} ${resourceSummary} ${nearest} ${craftingSummary} ${explorationSummary} ${memorySummary} ${returnSummary}`.trim();
+    return `Adventure ${currentMode === 'adventure' ? 'active' : 'inactive'}; goal ${plan.goal}: ${plan.reason} ${resourceSummary} ${nearest} ${craftingSummary} ${smeltingSummary} ${explorationSummary} ${memorySummary} ${returnSummary}`.trim();
 }
 
 function switchBotMode(nextMode, source = 'Owner') {
@@ -2156,6 +2260,10 @@ function switchBotMode(nextMode, source = 'Owner') {
     latestAdventureResources = null;
     latestAdventureCraftingPlan = null;
     lastAdventureCraftingPlanAt = 0;
+    latestSmeltingPlan = null;
+    lastSmeltingPlanAt = 0;
+    smeltingRetryAt = 0;
+    smeltingNeedsFuel = false;
     resetAdventureNavigation();
     lastAdventurePlanAt = 0;
     lastAdventureResourceScanAt = 0;
@@ -3867,6 +3975,12 @@ function sendCommand(command) {
     if (normalized === 'world explorer status') {
         const status = worldExplorerStatus(worldExplorer);
         log('[EXPLORER] Mode ' + status.phase + '; ' + status.waypointsInLeg + '/' + status.waypointsPerLeg + ' waypoints in this journey leg; ' + status.visitedWaypoints + ' recent discoveries remembered, ' + status.failedWaypoints + ' failed spots avoided, ' + status.onlinePlayers + ' player(s) online; health pause ' + (worldExplorerHealthPaused ? 'active' : 'inactive') + '.');
+        const inventory = createInventorySnapshot(bot);
+        const pickaxe = inventory.items.filter(item => item.name.endsWith('_pickaxe')).sort((a,b) => {
+            const rank = name => name.startsWith('netherite_') ? 4 : name.startsWith('diamond_') ? 3 : name.startsWith('iron_') ? 2 : name.startsWith('stone_') ? 1 : name.startsWith('wooden_') ? 0 : -1;
+            return rank(b.name) - rank(a.name);
+        })[0];
+        log('[EXPLORER] Survival: ' + (pickaxe?.name || 'no pickaxe yet') + '; ' + (latestAdventureCraftingPlan?.reason || 'crafting plan pending') + '; ' + (latestSmeltingPlan?.reason || 'furnace plan pending') + '.');
         return;
     }
     if (normalized === 'inventory') return printInventory();

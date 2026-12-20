@@ -7,6 +7,7 @@ const path = require('node:path');
 
 const app = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
 const worldAwareness = fs.readFileSync(path.join(__dirname, '..', 'help', 'worldAwareness.js'), 'utf8');
+const adventureResources = fs.readFileSync(path.join(__dirname, '..', 'adventure', 'resources.js'), 'utf8');
 
 test('Help Mode is the startup default while Fight Mode remains available', () => {
     assert.match(app, /let currentMode = 'help'/);
@@ -348,4 +349,23 @@ test('Adventure Mode has deterministic come and jump commands', () => {
     assert.ok(app.includes(String.raw`currentMode === 'adventure' && /^(?:come|come here|come to me|follow me+|follow)$/i.test(content)`));
     assert.ok(app.includes(String.raw`currentMode === 'adventure' && /^(?:jump|jump please|hop)$/i.test(content)`));
     assert.match(app, /Jump input sent/);
+});
+
+
+test('autonomous survival progression is shared by Adventure and World Explorer, not Help Mode', () => {
+    assert.match(app, /require\('\.\/adventure\/survival'\)/);
+    assert.match(app, /require\('\.\/adventure\/smelting'\)/);
+    assert.match(app, /if \(await runAutonomousSurvivalStep\(\)\) return;/);
+    assert.match(app, /!\['adventure', 'world_explorer'\]\.includes\(currentMode\)/);
+    assert.match(app, /runAdventureGathering\(need\.targets\)/);
+    assert.match(app, /runAdventureCrafting\(\)/);
+    assert.match(app, /executeSmelting\(bot, latestSmeltingPlan\)/);
+    assert.match(app, /currentMode === 'world_explorer' \|\| adventureResourceTargetMissing/);
+});
+
+test('World Explorer status reports survival progression and mining is bounded to exposed blocks', () => {
+    assert.match(app, /Survival: ' \+ \(pickaxe\?\.name/);
+    assert.match(adventureResources, /scanMiningResources/);
+    assert.match(adventureResources, /exposedMiningBlock/);
+    assert.match(adventureResources, /Never dig blind tunnels or downwards/);
 });

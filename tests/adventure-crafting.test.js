@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { toolRank, findCurrentTool } = require('../adventure/crafting');
+const { TOOL_TIERS, toolRank, findCurrentTool } = require('../adventure/crafting');
 
 test('tool progression ranks only supported basic materials', () => {
     assert.equal(toolRank('wooden_pickaxe'), 1);
@@ -49,4 +49,9 @@ test('crafting table placement requires a clear two-block space and solid suppor
 test('crafting table placement refuses missing position or block inspection APIs', () => {
     const { findCraftingTablePlacement } = require('../adventure/crafting');
     assert.equal(findCraftingTablePlacement({}), null);
+});
+
+
+test('autonomous tool progression includes diamond as the top supported craftable tier', () => {
+    assert.deepEqual(TOOL_TIERS.map(tier => tier.material), ['diamond', 'iron', 'stone', 'wooden']);
 });
