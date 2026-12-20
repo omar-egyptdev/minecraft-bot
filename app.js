@@ -1494,6 +1494,14 @@ async function runAutonomousMobCombat() {
     if (!['help', 'adventure', 'world_explorer'].includes(currentMode)) return false;
     if (!Number.isFinite(bot.health) || bot.health <= 0) return false;
 
+    // Survival consumables take precedence over starting or continuing a fight.
+    if (currentMode === 'help' && await maybeHelpEat()) { stopAutonomousMovement(); return true; }
+    if ((currentMode === 'adventure' || currentMode === 'world_explorer') && await maybeAdventureEat()) {
+        resetAdventureNavigation();
+        stopAutonomousMovement();
+        return true;
+    }
+
     const helpHasQueuedWork = currentMode === 'help' &&
         (helpMode.queue.activeTaskId !== null || helpMode.queue.list({ includeTerminal: false }).length > 0);
     const canHunt = CONFIG.mobHuntingEnabled &&
@@ -1516,17 +1524,16 @@ async function runAutonomousMobCombat() {
 
     const distance = distanceBetween(bot.entity.position, target.entity.position);
     if (target.kind === 'retreat') {
-        faceEntity(target.entity);
-        setControl('forward', false);
-        setControl('back', true);
-        setControl('sprint', false);
-        setControl('jump', false);
+        // Do not attempt a blind retreat when health is critical; hold position
+        // and let the mode's existing recovery/safe-return policy take over.
+        stopAutonomousMovement();
         return true;
     }
 
     if (target.kind === 'defense' && target.explosive) {
         // Creepers are not safe melee targets: create distance instead of walking into the fuse.
         if (distance <= 5.5) {
+            faceEntity(target.entity);
             setControl('forward', false);
             setControl('back', true);
             setControl('sprint', false);
