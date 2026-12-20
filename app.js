@@ -26,6 +26,7 @@ const { createWorldMemory, updateWorldMemory, recordResourceOutcome, worldMemory
 const { createSafeReturnState, startSafeReturnSession, resetSafeReturn, getSafeReturnTrigger, requestSafeReturn, planSafeReturn, markSafeReturnBlocked, markSafeReturnArrived, safeReturnStatus } = require('./adventure/safe-return');
 const { createObstacleClearer, MOVEMENT_CONTROLS } = require('./obstacle-clearing');
 const { isConnectionThrottled, getReconnectDelay } = require('./connection-diagnostics');
+const { selectMobTarget, hasUsableFood } = require('./mob-combat');
 const { resolveTransferTarget, isTransferConnectionFailure } = require('./transfer-routing');
 const { createWorldExplorerState, tickPresence, playerJoined: worldExplorerPlayerJoined, recordWaypoint: recordWorldExplorerWaypoint, recordFailedWaypoint: recordWorldExplorerFailedWaypoint, getAvoidedWaypoints: getWorldExplorerAvoidedWaypoints, notePlayerCount: noteWorldExplorerPlayerCount, stopWorldExplorer, worldExplorerStatus, parseWorldExplorerDirection } = require('./world-explorer');
 
@@ -134,7 +135,13 @@ const CONFIG = {
     adventureExplorationEnabled: envBoolean('ADVENTURE_EXPLORATION_ENABLED', true),
     adventureExploreRadius: envNumber('ADVENTURE_EXPLORE_RADIUS', 16, 8, 20),
     chaseRange: envNumber('CHASE_RANGE', 8, 4, 16),
-    attackRange: envNumber('ATTACK_RANGE', 3.4, 2.5, 4.5)
+    attackRange: envNumber('ATTACK_RANGE', 3.4, 2.5, 4.5),
+    mobDefenseEnabled: envBoolean('MOB_DEFENSE_ENABLED', true),
+    mobHuntingEnabled: envBoolean('MOB_HUNTING_ENABLED', true),
+    mobHuntFoodThreshold: envNumber('MOB_HUNT_FOOD_THRESHOLD', 12, 4, 19),
+    mobHuntRange: envNumber('MOB_HUNT_RANGE', 12, 4, 20),
+    mobDefenseRange: envNumber('MOB_DEFENSE_RANGE', 7, 3, 10),
+    mobCombatMinHealth: envNumber('MOB_COMBAT_MIN_HEALTH', 9, 5, 16)
 };
 
 const AI_ENABLED = Boolean(CONFIG.aiAccountId && CONFIG.aiToken && typeof fetch === 'function');
@@ -248,6 +255,8 @@ let helpTaskProcessorBusy = false;
 let aiBusy = false;
 let lastAiRequestAt = 0;
 let lastAttackAt = 0;
+let lastMobDefenseLogAt = 0;
+let lastMobHuntLogAt = 0;
 let lastFoodAt = 0;
 let consumingItem = false;
 let lastOwnerMessageKey = '';
@@ -1098,11 +1107,13 @@ function faceEntity(entity) {
 }
 
 function attackEntity(entity, source = 'AUTO') {
-    if (currentMode === 'help') {
-        return { ok: false, message: 'Attacking is disabled in Help Mode. Switch to Fight Mode first.' };
-    }
-    if (currentMode === 'adventure' || currentMode === 'world_explorer') {
-        return { ok: false, message: 'Attacking is disabled in this peaceful exploration mode. Switch to Fight Mode first.' };
+    if (source !== 'MOB_DEFENSE' && source !== 'MOB_HUNT') {
+        if (currentMode === 'help') {
+            return { ok: false, message: 'Attacking is disabled in Help Mode. Switch to Fight Mode first.' };
+        }
+        if (currentMode === 'adventure' || currentMode === 'world_explorer') {
+            return { ok: false, message: 'Attacking is disabled in this peaceful exploration mode. Switch to Fight Mode first.' };
+        }
     }
     if (!spawned || !bot.entity || !entity || !entity.position) {
         return { ok: false, message: 'Target is unavailable.' };
@@ -1463,6 +1474,110 @@ function runWorldExplorerTick() {
         }
     });
 }
+function getMobApproachTarget(entity, distance) {
+    const x = Math.floor(entity.position.x);
+    const y = Math.floor(entity.position.y);
+    const z = Math.floor(entity.position.z);
+    return {
+        kind: 'mob',
+        block: entity.name,
+        position: { x, y, z },
+        distance,
+        standPositions: [
+            { x: x + 1, y, z }, { x: x - 1, y, z },
+            { x, y, z: z + 1 }, { x, y, z: z - 1 }
+        ]
+    };
+}
+
+async function runAutonomousMobCombat() {
+    if (!CONFIG.mobDefenseEnabled || !spawned || !bot.entity || emergencyStopped || controlMode) return false;
+    if (!['help', 'adventure', 'world_explorer'].includes(currentMode)) return false;
+    if (!Number.isFinite(bot.health) || bot.health <= 0) return false;
+
+    // Survival consumables take precedence over starting or continuing a fight.
+    if (currentMode === 'help' && await maybeHelpEat()) { stopAutonomousMovement(); return true; }
+    if ((currentMode === 'adventure' || currentMode === 'world_explorer') && await maybeAdventureEat()) {
+        resetAdventureNavigation();
+        stopAutonomousMovement();
+        return true;
+    }
+
+    const helpHasQueuedWork = currentMode === 'help' &&
+        (helpMode.queue.activeTaskId !== null || helpMode.queue.list({ includeTerminal: false }).length > 0);
+    const canHunt = CONFIG.mobHuntingEnabled &&
+        (currentMode === 'adventure' || currentMode === 'world_explorer') && !followOwner &&
+        Number.isFinite(bot.food) && bot.food <= CONFIG.mobHuntFoodThreshold &&
+        !hasUsableFood(bot.inventory?.slots);
+
+    const entities = Object.values(bot.entities || {});
+    const target = selectMobTarget(entities, bot.entity.position, {
+        health: bot.health,
+        food: bot.food,
+        canHunt,
+        allowHunting: canHunt,
+        defenseRange: CONFIG.mobDefenseRange,
+        huntRange: CONFIG.mobHuntRange,
+        huntFoodThreshold: CONFIG.mobHuntFoodThreshold,
+        minimumCombatHealth: CONFIG.mobCombatMinHealth,
+        hasQueuedOwnerWork: helpHasQueuedWork
+    });
+    if (!target) return false;
+
+    const distance = distanceBetween(bot.entity.position, target.entity.position);
+    if (target.kind === 'retreat') {
+        // Do not attempt a blind retreat when health is critical. Hand control
+        // back to the mode's established pause or safe-return policy.
+        stopAutonomousMovement();
+        if (currentMode === 'world_explorer') worldExplorerHealthPaused = true;
+        if (currentMode === 'adventure') requestSafeReturn(adventureSafeReturn, 'health is too low to engage a hostile mob');
+        return currentMode !== 'adventure';
+    }
+
+    if (target.kind === 'defense' && target.explosive) {
+        // Creepers are not safe melee targets: create distance instead of walking into the fuse.
+        if (distance <= 5.5) {
+            faceEntity(target.entity);
+            setControl('forward', false);
+            setControl('back', true);
+            setControl('sprint', false);
+            setControl('jump', false);
+            return true;
+        }
+        return false;
+    }
+
+    if (distance <= CONFIG.attackRange) {
+        setControl('back', false);
+        setControl('forward', false);
+        if (Date.now() - lastAttackAt < CONFIG.attackIntervalMs) return true;
+        const result = attackEntity(target.entity, target.kind === 'defense' ? 'MOB_DEFENSE' : 'MOB_HUNT');
+        if (result.ok && Date.now() - (target.kind === 'defense' ? (lastMobDefenseLogAt || 0) : (lastMobHuntLogAt || 0)) > 5000) {
+            if (target.kind === 'defense') lastMobDefenseLogAt = Date.now();
+            else lastMobHuntLogAt = Date.now();
+            log(`[MOB] ${target.kind === 'defense' ? 'Defending against' : 'Hunting'} ${target.entity.name}.`);
+        }
+        return Boolean(result.ok);
+    }
+
+    if (target.kind === 'hunt' && helpHasQueuedWork) return false;
+    if (target.kind === 'defense' && bot.health < CONFIG.mobCombatMinHealth) {
+        stopAutonomousMovement();
+        return true;
+    }
+
+    // Reuse the existing safe path planner and waypoint validator. Never chase by
+    // sprinting directly through unknown terrain or beyond the configured leash.
+    const approach = getMobApproachTarget(target.entity, distance);
+    return runAdventureNavigation([approach], {
+        onArrive: () => stopAutonomousMovement(),
+        onBlocked: () => {
+            resetAdventureNavigation();
+            stopAutonomousMovement();
+        }
+    });
+}
+
 async function autonomousTick() {
     if (!spawned || !bot.entity || emergencyStopped || controlMode) {
         if (spawned && bot.entity && !controlMode) stopAutonomousMovement();
@@ -1471,6 +1586,8 @@ async function autonomousTick() {
 
     if (bot.health !== undefined && bot.health <= 0) return;
     if (consumingItem) return;
+
+    if (await runAutonomousMobCombat()) return;
 
     if (currentMode === 'world_explorer') {
         if (Number.isFinite(bot.health) && bot.health <= 6) {
