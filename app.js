@@ -1107,12 +1107,13 @@ function faceEntity(entity) {
 }
 
 function attackEntity(entity, source = 'AUTO') {
-    const autonomousMobAttack = source === 'MOB_DEFENSE' || source === 'MOB_HUNT';
-    if (!autonomousMobAttack && currentMode === 'help') {
-        return { ok: false, message: 'Attacking is disabled in Help Mode. Switch to Fight Mode first.' };
-    }
-    if (!autonomousMobAttack && (currentMode === 'adventure' || currentMode === 'world_explorer')) {
-        return { ok: false, message: 'Attacking is disabled in this peaceful exploration mode. Switch to Fight Mode first.' };
+    if (source !== 'MOB_DEFENSE' && source !== 'MOB_HUNT') {
+        if (currentMode === 'help') {
+            return { ok: false, message: 'Attacking is disabled in Help Mode. Switch to Fight Mode first.' };
+        }
+        if (currentMode === 'adventure' || currentMode === 'world_explorer') {
+            return { ok: false, message: 'Attacking is disabled in this peaceful exploration mode. Switch to Fight Mode first.' };
+        }
     }
     if (!spawned || !bot.entity || !entity || !entity.position) {
         return { ok: false, message: 'Target is unavailable.' };
