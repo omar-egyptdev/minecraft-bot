@@ -214,7 +214,9 @@ test('players joining during the probe cancel auto-exploration; joins during a j
     assert.match(app, /bot\.on\('playerJoined'/);
     assert.match(app, /worldExplorerPlayerJoined\(worldExplorer, Date\.now\(\)\)/);
     assert.match(app, /runWorldExplorerConversation\(name, '', 'join'\)/);
+    assert.match(app, /if \(isOwner\) \{\s*handleOwnerMessage\(message\);\s*return/);
     assert.match(app, /if \(currentMode === 'world_explorer'\) runWorldExplorerConversation\(sender, message, 'chat'\)/);
+    assert.match(app, /if \(isOwnerUsername\(name, CONFIG\.owner\)\)/);
 });
 
 test('World Explorer keeps safe navigation running independently of player conversation and never enters combat', () => {
