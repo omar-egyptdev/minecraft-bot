@@ -78,64 +78,75 @@ function planExplorationTarget(bot, state, options = {}) {
         return { ok: false, exhausted: false, reason: 'Current footing is unknown or unsafe; waiting for a safe starting position.' };
     }
 
-    for (let attempt = 0; attempt < MAX_CANDIDATES; attempt++) {
-        const index = state.cursor % MAX_CANDIDATES;
-        state.cursor = (index + 1) % MAX_CANDIDATES;
-        const [dx, dz] = OFFSETS[index];
-        const x = state.anchor.x + dx;
-        const z = state.anchor.z + dz;
-        const horizontal = Math.hypot(dx, dz);
-        if (horizontal > state.radius - 1) continue;
+    // First survey the current elevation as before. Only if that bounded
+    // survey has no reachable target do a wider vertical recovery pass; this
+    // helps a bot in a shallow depression/cave find walkable higher ground
+    // without digging, jumping blindly, or increasing the normal scan cost.
+    const verticalPasses = [
+        [0, 1, -1, 2, -2],
+        [3, -3, 4, -4, 6, -6, 8, -8, 10, -10, 12, -12]
+    ];
+    for (const verticalOffsets of verticalPasses) {
+        for (let attempt = 0; attempt < MAX_CANDIDATES; attempt++) {
+            const index = state.cursor % MAX_CANDIDATES;
+            state.cursor = (index + 1) % MAX_CANDIDATES;
+            const [dx, dz] = OFFSETS[index];
+            const x = state.anchor.x + dx;
+            const z = state.anchor.z + dz;
+            const horizontal = Math.hypot(dx, dz);
+            if (horizontal > state.radius - 1) continue;
 
-        let candidate = null;
-        for (const dy of [0, 1, -1, 2, -2]) {
-            const position = { x, y: state.anchor.y + dy, z };
-            const key = positionKey(position);
-            if (state.visited.includes(key) || state.failed.includes(key) || avoided.has(Math.floor(position.x) + ',' + Math.floor(position.z))) continue;
+            let candidate = null;
+            for (const dy of verticalOffsets) {
+                const position = { x, y: state.anchor.y + dy, z };
+                const key = positionKey(position);
+                if (state.visited.includes(key) || state.failed.includes(key) || avoided.has(Math.floor(position.x) + ',' + Math.floor(position.z))) continue;
+                try {
+                    if (isWalkable(bot, position.x, position.y, position.z)) {
+                        candidate = position;
+                        break;
+                    }
+                } catch {}
+            }
+            if (!candidate) continue;
+
+            let route;
             try {
-                if (isWalkable(bot, position.x, position.y, position.z)) {
-                    candidate = position;
-                    break;
-                }
-            } catch {}
-        }
-        if (!candidate) continue;
+                route = findSafePath(bot, {
+                    x: candidate.x + 0.5,
+                    y: candidate.y,
+                    z: candidate.z + 0.5
+                }, {
+                    maxDistance,
+                    maxNodes,
+                    goalRadius: 0.35,
+                    goalVerticalTolerance: 0.55
+                });
+            } catch {
+                route = { ok: false, path: [], reason: 'Safe route planning failed.' };
+            }
+            if (!route.ok || !Array.isArray(route.path) ||
+                route.path.some(point => !withinRadius(point, state.anchor, state.radius)) ||
+                !withinRadius(candidate, state.anchor, state.radius)) {
+                // One unreachable candidate must not prevent trying the remaining
+                // safe candidates in this survey. Remember it and continue.
+                if (!state.failed.includes(positionKey(candidate))) state.failed.push(positionKey(candidate));
+                continue;
+            }
 
-        let route;
-        try {
-            route = findSafePath(bot, {
-                x: candidate.x + 0.5,
-                y: candidate.y,
-                z: candidate.z + 0.5
-            }, {
-                maxDistance,
-                maxNodes,
-                goalRadius: 0.35,
-                goalVerticalTolerance: 0.55
-            });
-        } catch {
-            route = { ok: false, path: [], reason: 'Safe route planning failed.' };
+            const target = {
+                kind: 'exploration',
+                block: 'safe_waypoint',
+                position: candidate,
+                distance: Math.round(Math.hypot(horizontal, candidate.y - start.y) * 10) / 10,
+                standPositions: [candidate],
+                path: route.path,
+                key: positionKey(candidate)
+            };
+            state.activeTarget = target;
+            return { ok: true, target, nodesVisited: route.nodesVisited || 0,
+                recoveryElevation: verticalOffsets !== verticalPasses[0] };
         }
-        if (!route.ok || !Array.isArray(route.path) ||
-            route.path.some(point => !withinRadius(point, state.anchor, state.radius)) ||
-            !withinRadius(candidate, state.anchor, state.radius)) {
-            // One unreachable candidate must not prevent trying the remaining
-            // safe candidates in this survey. Remember it and continue.
-            if (!state.failed.includes(positionKey(candidate))) state.failed.push(positionKey(candidate));
-            continue;
-        }
-
-        const target = {
-            kind: 'exploration',
-            block: 'safe_waypoint',
-            position: candidate,
-            distance: Math.round(horizontal * 10) / 10,
-            standPositions: [candidate],
-            path: route.path,
-            key: positionKey(candidate)
-        };
-        state.activeTarget = target;
-        return { ok: true, target, nodesVisited: route.nodesVisited || 0 };
     }
 
     return {

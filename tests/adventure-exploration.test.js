@@ -134,3 +134,29 @@ test('an unreachable candidate does not prevent trying later safe candidates', (
     assert.ok(result.target.position.x < 0, 'planner should continue past the unreachable eastern candidate');
     assert.ok(state.failed.includes('6,1,0'));
 });
+
+
+test('when the local survey is exhausted, recovery pass can find a reachable higher terrace', () => {
+    const state = createExplorationState();
+    startExploration(state, { x: 0.5, y: 1, z: 0.5 }, 16);
+    const bot = makeBot();
+    bot.blockAt = position => {
+        // Keep the starting tile safe, then provide only one narrow staircase
+        // and its upper terrace. Other candidate columns have no supporting floor.
+        const x = Math.floor(position.x);
+        const z = Math.floor(position.z);
+        const floorY = x === 0 && z === 0 ? 0
+            : (z === 0 && x >= 1 && x <= 6 ? x : null);
+        if (floorY === null) return { name: 'air', boundingBox: 'empty' };
+        if (position.y === floorY) return { name: 'stone', boundingBox: 'block' };
+        if (position.y > floorY) return { name: 'air', boundingBox: 'empty' };
+        return { name: 'stone', boundingBox: 'block' };
+    };
+    const result = planExplorationTarget(bot, state, { maxDistance: 20, maxNodes: 600 });
+    assert.equal(result.ok, true);
+    assert.equal(result.recoveryElevation, true);
+    assert.equal(result.target.position.x, 6);
+    assert.equal(result.target.position.y, 7);
+    assert.ok(result.target.path.every(point =>
+        Math.hypot(point.x - state.anchor.x, point.z - state.anchor.z) <= state.radius));
+});
