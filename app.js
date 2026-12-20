@@ -30,6 +30,7 @@ const { selectMobTarget, hasUsableFood } = require('./mob-combat');
 const { resolveTransferTarget, isTransferConnectionFailure } = require('./transfer-routing');
 const { resolveOwnerUsername, isOwnerUsername } = require('./owner-identity');
 const { extractOwnerCommand, isOwnerPartyInvite } = require('./chat-recognition');
+const { validateCompanionReply } = require('./companion-replies');
 const { createWorldExplorerState, tickPresence, playerJoined: worldExplorerPlayerJoined, recordWaypoint: recordWorldExplorerWaypoint, recordFailedWaypoint: recordWorldExplorerFailedWaypoint, getAvoidedWaypoints: getWorldExplorerAvoidedWaypoints, notePlayerCount: noteWorldExplorerPlayerCount, stopWorldExplorer, worldExplorerStatus, parseWorldExplorerDirection } = require('./world-explorer');
 
 // ============================================
@@ -1287,13 +1288,13 @@ function worldExplorerPresenceTick() {
         log('[EXPLORER] ' + result.players.join(', ') + (result.players.length === 1 ? ' is' : ' are') + ' here. Staying available instead of starting a journey.');
     } else if (result.action === 'explore') {
         switchBotMode('world_explorer', 'the server was empty after the presence check');
-        try { bot.chat('Looks like nobody is around. I am heading out to explore!'); } catch {}
+        try { bot.chat('Nobody is around. I am checking for a safe route before exploring.'); } catch {}
     }
 }
 
 function sendWorldExplorerChat(message) {
     const clean = String(message || '').replace(/[\r\n]+/g, ' ').replace(/[*_`#~]/g, '').replace(/[^\x20-\x7E]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 95);
-    if (!clean || clean.startsWith('/') || !spawned || !bot?.player || currentMode !== 'world_explorer') return false;
+    if (!clean || clean.startsWith('/') || !spawned || !bot?.player || currentMode !== 'world_explorer' || emergencyStopped) return false;
     try { bot.chat(clean); return true; } catch (error) { log('[EXPLORER] Chat send failed: ' + error.message); return false; }
 }
 
@@ -1332,10 +1333,9 @@ async function runWorldExplorerConversation(sender, message = '', kind = 'chat')
             return;
         }
         if (!AI_ENABLED) {
-            const hasTarget = Boolean(latestAdventureExplorationTarget);
             sendWorldExplorerChat(kind === 'join'
-                ? 'Hey ' + sender + '! I am out exploring. What is up?'
-                : hasTarget ? 'I have a safe waypoint selected.' : 'I am waiting for a safe route before moving.');
+                ? 'Hey ' + sender + '! I am online and ready to chat.'
+                : 'My chat AI is unavailable right now.');
             return;
         }
         const position = bot.entity?.position;
@@ -1357,7 +1357,7 @@ async function runWorldExplorerConversation(sender, message = '', kind = 'chat')
             ...history.slice(-8),
             { role: 'user', content: prompt }
         ], false);
-        const reply = typeof response?.content === 'string' ? response.content.trim() : '';
+        const reply = validateCompanionReply(response?.content);
         if (reply) {
             history.push({ role: 'assistant', content: reply.slice(0, 180) });
             while (history.length > 8) history.shift();
@@ -1367,10 +1367,11 @@ async function runWorldExplorerConversation(sender, message = '', kind = 'chat')
                 : reply;
             worldExplorerRecentReplies.set(playerKey, { text: outgoing, at: Date.now() });
             sendWorldExplorerChat(outgoing);
+        } else {
+            log('[EXPLORER] Discarded an empty or ungrounded companion reply.');
         }
     } catch (error) {
         log('[EXPLORER] Conversation AI failed: ' + error.message);
-        sendWorldExplorerChat(kind === 'join' ? 'Hey ' + sender + '! I am out exploring. Nice to meet you!' : 'Sorry, I missed that. I am still exploring!');
     } finally {
         worldExplorerConversationBusy = false;
         if (pendingWorldExplorerConversation && currentMode === 'world_explorer') {
@@ -1447,7 +1448,7 @@ function runWorldExplorerTick() {
                 worldExplorerSurveyRetryAt = 0;
                 lastAdventureExplorationReason = '';
                 startWorldExplorerJourneyPlan();
-                try { bot.chat('I have explored this area. I am setting off in a new direction!'); } catch {}
+                try { bot.chat('This survey is complete. I am planning another safe route.'); } catch {}
                 log('[EXPLORER] Starting a new journey leg from the current location.');
             }
         },
@@ -3711,7 +3712,7 @@ async function runAiRequest(reason, ownerMessage = null) {
             while (conversationHistory.length > 10) conversationHistory.shift();
 
             if (finalText && !sentOwnerMessage) sendOwnerMessage(finalText);
-            else if (!finalText && !sentOwnerMessage) sendOwnerMessage('Done. I checked your request and updated my actions where possible.');
+            else if (!finalText && !sentOwnerMessage) sendOwnerMessage('I do not have a confirmed reply for that request.');
         } else if (finalText && finalText.length > 0) {
             log(`[AI] ${finalText.replace(/[*_`#]/g, '').replace(/\s+/g, ' ').slice(0, 160)}`);
         }
@@ -3793,7 +3794,7 @@ async function runAdventureOwnerConversation(message) {
                 content: 'Owner says: ' + String(message).slice(0, 300) + '\nLive game state: ' + JSON.stringify(state).slice(0, 5000)
             }
         ], false);
-        let reply = typeof response?.content === 'string' ? response.content.trim() : '';
+        let reply = validateCompanionReply(response?.content) || 'I am online and ready to help. Ask for my current adventure status.';
         // Never let generated text claim a physical action that the bot did not execute.
         const claimsAction = /\b(?:i(?:'m| am)\s+(?:jumping|moving|running|walking|mining|gathering|crafting|following|fighting|attacking)|i\s+(?:jumped|moved|gathered|crafted|fought|attacked))\b/i.test(reply);
         const claimsProximity = /\b(?:i(?:'m| am)\s+(?:right here|at your side|with you|next to you)|i can see you)\b/i.test(reply);
