@@ -60,7 +60,7 @@ function selectMobTarget(entities, botPosition, options = {}) {
     }
 
     if (!options.allowHunting || !options.canHunt || options.hasQueuedOwnerWork ||
-        !Number.isFinite(options.food) || options.food > 19 || options.health < minimumCombatHealth) return null;
+        !Number.isFinite(options.food) || options.food > (Number.isFinite(options.huntFoodThreshold) ? options.huntFoodThreshold : 12) || options.health < minimumCombatHealth) return null;
 
     const prey = visible
         .filter(entry => FOOD_ANIMALS.has(entry.name) && entry.distance <= huntRange)
