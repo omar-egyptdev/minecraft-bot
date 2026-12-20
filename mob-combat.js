@@ -14,7 +14,7 @@ const FOOD_ANIMALS = new Set(['cow', 'pig', 'sheep', 'chicken', 'rabbit']);
 const EXPLOSIVE_MOBS = new Set(['creeper']);
 
 function normalizedName(entity) {
-    return typeof entity?.name === 'string' ? entity.name.trim().toLowerCase().replace(/\\s+/g, '_') : '';
+    return typeof entity?.name === 'string' ? entity.name.trim().toLowerCase().replace(/\s+/g, '_') : '';
 }
 
 function distanceBetween(a, b) {
