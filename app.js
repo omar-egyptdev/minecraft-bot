@@ -1506,7 +1506,7 @@ async function runAutonomousMobCombat() {
     const helpHasQueuedWork = currentMode === 'help' &&
         (helpMode.queue.activeTaskId !== null || helpMode.queue.list({ includeTerminal: false }).length > 0);
     const canHunt = CONFIG.mobHuntingEnabled &&
-        (currentMode === 'adventure' || currentMode === 'world_explorer') &&
+        (currentMode === 'adventure' || currentMode === 'world_explorer') && !followOwner &&
         Number.isFinite(bot.food) && bot.food <= CONFIG.mobHuntFoodThreshold &&
         !hasUsableFood(bot.inventory?.slots);
 
@@ -1526,10 +1526,12 @@ async function runAutonomousMobCombat() {
 
     const distance = distanceBetween(bot.entity.position, target.entity.position);
     if (target.kind === 'retreat') {
-        // Do not attempt a blind retreat when health is critical; hold position
-        // and let the mode's existing recovery/safe-return policy take over.
+        // Do not attempt a blind retreat when health is critical. Hand control
+        // back to the mode's established pause or safe-return policy.
         stopAutonomousMovement();
-        return currentMode === 'help';
+        if (currentMode === 'world_explorer') worldExplorerHealthPaused = true;
+        if (currentMode === 'adventure') requestSafeReturn(adventureSafeReturn, 'health is too low to engage a hostile mob');
+        return currentMode !== 'adventure';
     }
 
     if (target.kind === 'defense' && target.explosive) {
