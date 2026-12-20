@@ -1362,11 +1362,12 @@ async function runWorldExplorerConversation(sender, message = '', kind = 'chat')
             history.push({ role: 'assistant', content: reply.slice(0, 180) });
             while (history.length > 8) history.shift();
             const previousReply = worldExplorerRecentReplies.get(playerKey);
-            const outgoing = previousReply?.text === reply && Date.now() - previousReply.at < 30000
-                ? (latestAdventureExplorationTarget ? 'I am still following the safe route I found.' : 'I am still checking nearby ground for a safe route.')
-                : reply;
-            worldExplorerRecentReplies.set(playerKey, { text: outgoing, at: Date.now() });
-            sendWorldExplorerChat(outgoing);
+            if (previousReply?.text === reply && Date.now() - previousReply.at < 30000) {
+                log('[EXPLORER] Suppressed a repeated companion reply.');
+            } else {
+                worldExplorerRecentReplies.set(playerKey, { text: reply, at: Date.now() });
+                sendWorldExplorerChat(reply);
+            }
         } else {
             log('[EXPLORER] Discarded an empty or ungrounded companion reply.');
         }
