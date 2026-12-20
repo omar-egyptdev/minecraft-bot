@@ -28,6 +28,7 @@ const { createObstacleClearer, MOVEMENT_CONTROLS } = require('./obstacle-clearin
 const { isConnectionThrottled, getReconnectDelay } = require('./connection-diagnostics');
 const { selectMobTarget, hasUsableFood } = require('./mob-combat');
 const { resolveTransferTarget, isTransferConnectionFailure } = require('./transfer-routing');
+const { resolveOwnerUsername, isOwnerUsername } = require('./owner-identity');
 const { createWorldExplorerState, tickPresence, playerJoined: worldExplorerPlayerJoined, recordWaypoint: recordWorldExplorerWaypoint, recordFailedWaypoint: recordWorldExplorerFailedWaypoint, getAvoidedWaypoints: getWorldExplorerAvoidedWaypoints, notePlayerCount: noteWorldExplorerPlayerCount, stopWorldExplorer, worldExplorerStatus, parseWorldExplorerDirection } = require('./world-explorer');
 
 // ============================================
@@ -58,7 +59,7 @@ function generateUsername(length = 8) {
 }
 
 const username = process.env.BOT_USERNAME?.trim() || generateUsername();
-const ownerUsername = (process.env.BOT_OWNER || '').trim();
+const ownerUsername = resolveOwnerUsername(process.env.BOT_OWNER);
 const configuredProtectedPlayers = (process.env.PROTECTED_PLAYERS || '')
     .split(',')
     .map(name => name.trim().toLowerCase())
@@ -735,7 +736,7 @@ function log(message) {
 function isProtectedPlayer(name) {
     if (!name) return false;
     const lower = String(name).toLowerCase();
-    if (CONFIG.owner && lower === CONFIG.owner.toLowerCase()) return !ownerHostile;
+    if (isOwnerUsername(name, CONFIG.owner)) return !ownerHostile;
     return protectedPlayers.has(lower);
 }
 
@@ -762,7 +763,7 @@ function getOwnerPlayer() {
     const players = Object.values(bot.players || {});
     return players.find(player =>
         player && player.username &&
-        player.username.toLowerCase() === CONFIG.owner.toLowerCase() &&
+        isOwnerUsername(player.username, CONFIG.owner) &&
         player.entity && player.entity.position
     ) || null;
 }
@@ -4582,7 +4583,7 @@ async function throwEnderPearl(targetName = null, source = 'BOT') {
 function registerChatEvents() {
     bot.on('chat', (sender, message) => {
         if (!sender || sender.toLowerCase() === username.toLowerCase()) return;
-        if (sender.toLowerCase() === CONFIG.owner.toLowerCase()) handleOwnerMessage(message);
+        if (isOwnerUsername(sender, CONFIG.owner)) handleOwnerMessage(message);
         if (currentMode === 'world_explorer') runWorldExplorerConversation(sender, message, 'chat');
     });
 
