@@ -296,6 +296,19 @@ test('World Explorer suppresses duplicate chat and describes its real movement s
     assert.match(app, /never claim to be walking, admiring scenery, seeing a biome/);
 });
 
+test('World Explorer sends no speculative fallback chat when AI fails and respects emergency stop', () => {
+    assert.match(app, /currentMode !== 'world_explorer' \|\| emergencyStopped/);
+    assert.match(app, /Discarded an empty or ungrounded companion reply/);
+    assert.doesNotMatch(app, /Sorry, I missed that\. I am still exploring/);
+    assert.doesNotMatch(app, /Hey ' \+ sender \+ '! I am out exploring/);
+});
+
+test('companion chat is filtered for unsupported movement and world-state claims', () => {
+    assert.match(app, /validateCompanionReply\(response\?\.content\)/);
+    assert.match(app, /I do not have a confirmed reply for that request/);
+    assert.match(app, /This survey is complete\. I am planning another safe route/);
+});
+
 test('World Explorer answers stuck and waypoint questions from actual navigation state', () => {
     assert.match(app, /Status questions must use observed navigation state/);
     assert.match(app, /stuck\|cant move\|cannot move\|no\\s\+\(\?:safe\\s\+\)\?waypoints\?/);
