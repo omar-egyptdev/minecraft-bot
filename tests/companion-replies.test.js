@@ -23,6 +23,8 @@ test('rejects replies that invent terrain or private game-state details', () => 
     assert.equal(validateCompanionReply('The village is beautiful.'), null);
     assert.equal(validateCompanionReply('My inventory is full.'), null);
     assert.equal(validateCompanionReply('My health is low.'), null);
+    assert.equal(validateCompanionReply('I have explored this area.'), null);
+    assert.equal(validateCompanionReply('The view is beautiful.'), null);
 });
 
 test('rejects empty, multiline, oversized, and command-like output', () => {
