@@ -4,10 +4,10 @@
 // treated as hostile or as food. This prevents accidental attacks on pets,
 // villagers, players, or newly introduced mob types.
 const HOSTILE_MOBS = new Set([
-    'blaze', 'bogged', 'breeze', 'cave_spider', 'drowned', 'elder_guardian',
+    'blaze', 'bogged', 'breeze', 'cave_spider', 'creeper', 'drowned', 'elder_guardian',
     'endermite', 'evoker', 'ghast', 'guardian', 'hoglin', 'husk', 'magma_cube',
     'phantom', 'piglin_brute', 'pillager', 'ravager', 'shulker', 'silverfish',
-    'skeleton', 'slime', 'spider', 'stray', 'vex', 'vindicator', 'witch',
+    'skeleton', 'slime', 'spider', 'stray', 'vex', 'vindicator', 'warden', 'wither', 'ender_dragon', 'witch',
     'wither_skeleton', 'zoglin', 'zombie', 'zombie_villager'
 ]);
 const FOOD_ANIMALS = new Set(['cow', 'pig', 'sheep', 'chicken', 'rabbit']);
