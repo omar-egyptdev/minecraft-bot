@@ -29,6 +29,7 @@ const { isConnectionThrottled, getReconnectDelay } = require('./connection-diagn
 const { selectMobTarget, hasUsableFood } = require('./mob-combat');
 const { resolveTransferTarget, isTransferConnectionFailure } = require('./transfer-routing');
 const { resolveOwnerUsername, isOwnerUsername } = require('./owner-identity');
+const { extractOwnerCommand, isOwnerPartyInvite } = require('./chat-recognition');
 const { createWorldExplorerState, tickPresence, playerJoined: worldExplorerPlayerJoined, recordWaypoint: recordWorldExplorerWaypoint, recordFailedWaypoint: recordWorldExplorerFailedWaypoint, getAvoidedWaypoints: getWorldExplorerAvoidedWaypoints, notePlayerCount: noteWorldExplorerPlayerCount, stopWorldExplorer, worldExplorerStatus, parseWorldExplorerDirection } = require('./world-explorer');
 
 // ============================================
@@ -3979,37 +3980,7 @@ function handleOwnerMessage(message) {
 }
 
 
-function extractOwnerMessageFromServerText(message) {
-    if (!message || !CONFIG.owner) return null;
-
-    const escaped = CONFIG.owner.replace(
-        /[.*+?^${}()|[\]\\]/g,
-        '\\$&'
-    );
-
-    // Anchored at the start of the line so other players cannot spoof the owner by typing
-    // "omarrefat7815: stop" inside their own chat message.
-    const separators = '[:：>»→➜▸▶]';
-    const tags = '(?:\\[[^\\]]*\\]\\s*)*';
-
-    const ownerPattern = new RegExp(
-        `^\\s*${tags}${escaped}\\s*${separators}\\s*(.+)$`,
-        'i'
-    );
-
-    const partyPattern = new RegExp(
-        `^\\s*Party\\s*[▸▶>»➜→:-]\\s*${tags}${escaped}\\s*${separators}\\s*(.+)$`,
-        'i'
-    );
-
-    const text = String(message).replace(/§[0-9a-fk-or]/gi, '');
-
-    const match = text.match(partyPattern) || text.match(ownerPattern);
-
-    return match && match[1]
-        ? match[1].trim()
-        : null;
-}
+// Server-rendered owner lines are parsed by chat-recognition.js.
 
 
 // ============================================
@@ -4583,7 +4554,11 @@ async function throwEnderPearl(targetName = null, source = 'BOT') {
 function registerChatEvents() {
     bot.on('chat', (sender, message) => {
         if (!sender || sender.toLowerCase() === username.toLowerCase()) return;
-        if (isOwnerUsername(sender, CONFIG.owner)) handleOwnerMessage(message);
+        const isOwner = isOwnerUsername(sender, CONFIG.owner);
+        if (isOwner) {
+            handleOwnerMessage(message);
+            return; // Owner commands must not also trigger public companion chatter.
+        }
         if (currentMode === 'world_explorer') runWorldExplorerConversation(sender, message, 'chat');
     });
 
@@ -4595,8 +4570,12 @@ function registerChatEvents() {
         noteWorldExplorerPlayerCount(worldExplorer, worldExplorerOnlinePlayers().length, Date.now());
         if (action === 'cancelled_probe') log('[EXPLORER] ' + name + ' joined during the empty-server check; automatic exploration cancelled.');
         else if (action === 'conversation' && currentMode === 'world_explorer') {
-            log('[EXPLORER] ' + name + ' joined. Continuing the journey while greeting them.');
-            runWorldExplorerConversation(name, '', 'join');
+            if (isOwnerUsername(name, CONFIG.owner)) {
+                log('[EXPLORER] Owner joined; companion greeting suppressed.');
+            } else {
+                log('[EXPLORER] ' + name + ' joined. Continuing the journey while greeting them.');
+                runWorldExplorerConversation(name, '', 'join');
+            }
         }
     });
 
@@ -4631,7 +4610,7 @@ function registerChatEvents() {
 
         const text = String(message).toLowerCase();
 
-        if (CONFIG.owner && text.includes(`${CONFIG.owner.toLowerCase()} invited you to a party`)) {
+        if (isOwnerPartyInvite(message, CONFIG.owner)) {
             pendingPartyInvite = true;
             acceptPartyInvite();
         }
@@ -4657,7 +4636,7 @@ function registerChatEvents() {
             log('[BOT] Party ended.');
         }
 
-        const ownerMessage = extractOwnerMessageFromServerText(message);
+        const ownerMessage = extractOwnerCommand(message, CONFIG.owner);
         if (ownerMessage) handleOwnerMessage(ownerMessage);
     });
 }
