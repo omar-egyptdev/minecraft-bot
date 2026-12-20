@@ -21,7 +21,7 @@ function buildOwnerPrefixPatterns(ownerUsername) {
 
 function extractOwnerCommand(message, ownerUsername) {
     if (typeof message !== 'string' || !message || message.length > 2048) return null;
-    if (/[\\r\\n]/.test(message)) return null;
+    if (/[\r\n]/.test(message)) return null;
 
     const patterns = buildOwnerPrefixPatterns(ownerUsername);
     if (!patterns) return null;
