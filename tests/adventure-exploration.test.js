@@ -141,9 +141,13 @@ test('when the local survey is exhausted, recovery pass can find a reachable hig
     startExploration(state, { x: 0.5, y: 1, z: 0.5 }, 16);
     const bot = makeBot();
     bot.blockAt = position => {
-        // A safe staircase rises one block per horizontal step to a higher terrace.
-        const stepX = Math.floor(position.x);
-        const floorY = stepX >= 1 && stepX <= 6 ? stepX : 0;
+        // Keep the starting tile safe, then provide only one narrow staircase
+        // and its upper terrace. Other candidate columns have no supporting floor.
+        const x = Math.floor(position.x);
+        const z = Math.floor(position.z);
+        const floorY = x === 0 && z === 0 ? 0
+            : (z === 0 && x >= 1 && x <= 6 ? x : null);
+        if (floorY === null) return { name: 'air', boundingBox: 'empty' };
         if (position.y === floorY) return { name: 'stone', boundingBox: 'block' };
         if (position.y > floorY) return { name: 'air', boundingBox: 'empty' };
         return { name: 'stone', boundingBox: 'block' };
