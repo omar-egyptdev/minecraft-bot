@@ -15,7 +15,11 @@ test('rejects unsupported movement and completed-action claims', () => {
         'I am exploring a cave.',
         'I found a village.',
         'I crafted a diamond pickaxe.',
-        'I can see you.'
+        'I can see you.',
+        'I explored this area.',
+        'I have explored this area.',
+        'I have found a village.',
+        'I had crafted a diamond pickaxe.'
     ]) assert.equal(validateCompanionReply(reply), null, reply);
 });
 
