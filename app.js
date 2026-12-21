@@ -28,6 +28,9 @@ const { createObstacleClearer, MOVEMENT_CONTROLS } = require('./obstacle-clearin
 const { isConnectionThrottled, getReconnectDelay } = require('./connection-diagnostics');
 const { selectMobTarget, hasUsableFood } = require('./mob-combat');
 const { resolveTransferTarget, isTransferConnectionFailure } = require('./transfer-routing');
+const { resolveOwnerUsername, isOwnerUsername } = require('./owner-identity');
+const { extractOwnerCommand, isOwnerPartyInvite } = require('./chat-recognition');
+const { validateCompanionReply } = require('./companion-replies');
 const { createWorldExplorerState, tickPresence, playerJoined: worldExplorerPlayerJoined, recordWaypoint: recordWorldExplorerWaypoint, recordFailedWaypoint: recordWorldExplorerFailedWaypoint, getAvoidedWaypoints: getWorldExplorerAvoidedWaypoints, notePlayerCount: noteWorldExplorerPlayerCount, stopWorldExplorer, worldExplorerStatus, parseWorldExplorerDirection } = require('./world-explorer');
 
 // ============================================
@@ -58,7 +61,7 @@ function generateUsername(length = 8) {
 }
 
 const username = process.env.BOT_USERNAME?.trim() || generateUsername();
-const ownerUsername = (process.env.BOT_OWNER || '').trim();
+const ownerUsername = resolveOwnerUsername(process.env.BOT_OWNER);
 const configuredProtectedPlayers = (process.env.PROTECTED_PLAYERS || '')
     .split(',')
     .map(name => name.trim().toLowerCase())
@@ -735,7 +738,7 @@ function log(message) {
 function isProtectedPlayer(name) {
     if (!name) return false;
     const lower = String(name).toLowerCase();
-    if (CONFIG.owner && lower === CONFIG.owner.toLowerCase()) return !ownerHostile;
+    if (isOwnerUsername(name, CONFIG.owner)) return !ownerHostile;
     return protectedPlayers.has(lower);
 }
 
@@ -762,7 +765,7 @@ function getOwnerPlayer() {
     const players = Object.values(bot.players || {});
     return players.find(player =>
         player && player.username &&
-        player.username.toLowerCase() === CONFIG.owner.toLowerCase() &&
+        isOwnerUsername(player.username, CONFIG.owner) &&
         player.entity && player.entity.position
     ) || null;
 }
@@ -1285,13 +1288,13 @@ function worldExplorerPresenceTick() {
         log('[EXPLORER] ' + result.players.join(', ') + (result.players.length === 1 ? ' is' : ' are') + ' here. Staying available instead of starting a journey.');
     } else if (result.action === 'explore') {
         switchBotMode('world_explorer', 'the server was empty after the presence check');
-        try { bot.chat('Looks like nobody is around. I am heading out to explore!'); } catch {}
+        try { bot.chat('Nobody is around. I am checking for a safe route before exploring.'); } catch {}
     }
 }
 
 function sendWorldExplorerChat(message) {
     const clean = String(message || '').replace(/[\r\n]+/g, ' ').replace(/[*_`#~]/g, '').replace(/[^\x20-\x7E]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 95);
-    if (!clean || clean.startsWith('/') || !spawned || !bot?.player || currentMode !== 'world_explorer') return false;
+    if (!clean || clean.startsWith('/') || !spawned || !bot?.player || currentMode !== 'world_explorer' || emergencyStopped) return false;
     try { bot.chat(clean); return true; } catch (error) { log('[EXPLORER] Chat send failed: ' + error.message); return false; }
 }
 
@@ -1330,10 +1333,9 @@ async function runWorldExplorerConversation(sender, message = '', kind = 'chat')
             return;
         }
         if (!AI_ENABLED) {
-            const hasTarget = Boolean(latestAdventureExplorationTarget);
             sendWorldExplorerChat(kind === 'join'
-                ? 'Hey ' + sender + '! I am out exploring. What is up?'
-                : hasTarget ? 'I have a safe waypoint selected.' : 'I am waiting for a safe route before moving.');
+                ? 'Hey ' + sender + '! I am online and ready to chat.'
+                : 'My chat AI is unavailable right now.');
             return;
         }
         const position = bot.entity?.position;
@@ -1355,20 +1357,22 @@ async function runWorldExplorerConversation(sender, message = '', kind = 'chat')
             ...history.slice(-8),
             { role: 'user', content: prompt }
         ], false);
-        const reply = typeof response?.content === 'string' ? response.content.trim() : '';
+        const reply = validateCompanionReply(response?.content);
         if (reply) {
             history.push({ role: 'assistant', content: reply.slice(0, 180) });
             while (history.length > 8) history.shift();
             const previousReply = worldExplorerRecentReplies.get(playerKey);
-            const outgoing = previousReply?.text === reply && Date.now() - previousReply.at < 30000
-                ? (latestAdventureExplorationTarget ? 'I am still following the safe route I found.' : 'I am still checking nearby ground for a safe route.')
-                : reply;
-            worldExplorerRecentReplies.set(playerKey, { text: outgoing, at: Date.now() });
-            sendWorldExplorerChat(outgoing);
+            if (previousReply?.text === reply && Date.now() - previousReply.at < 30000) {
+                log('[EXPLORER] Suppressed a repeated companion reply.');
+            } else {
+                worldExplorerRecentReplies.set(playerKey, { text: reply, at: Date.now() });
+                sendWorldExplorerChat(reply);
+            }
+        } else {
+            log('[EXPLORER] Discarded an empty or ungrounded companion reply.');
         }
     } catch (error) {
         log('[EXPLORER] Conversation AI failed: ' + error.message);
-        sendWorldExplorerChat(kind === 'join' ? 'Hey ' + sender + '! I am out exploring. Nice to meet you!' : 'Sorry, I missed that. I am still exploring!');
     } finally {
         worldExplorerConversationBusy = false;
         if (pendingWorldExplorerConversation && currentMode === 'world_explorer') {
@@ -1445,7 +1449,7 @@ function runWorldExplorerTick() {
                 worldExplorerSurveyRetryAt = 0;
                 lastAdventureExplorationReason = '';
                 startWorldExplorerJourneyPlan();
-                try { bot.chat('I have explored this area. I am setting off in a new direction!'); } catch {}
+                try { bot.chat('This survey is complete. I am planning another safe route.'); } catch {}
                 log('[EXPLORER] Starting a new journey leg from the current location.');
             }
         },
@@ -3709,7 +3713,7 @@ async function runAiRequest(reason, ownerMessage = null) {
             while (conversationHistory.length > 10) conversationHistory.shift();
 
             if (finalText && !sentOwnerMessage) sendOwnerMessage(finalText);
-            else if (!finalText && !sentOwnerMessage) sendOwnerMessage('Done. I checked your request and updated my actions where possible.');
+            else if (!finalText && !sentOwnerMessage) sendOwnerMessage('I do not have a confirmed reply for that request.');
         } else if (finalText && finalText.length > 0) {
             log(`[AI] ${finalText.replace(/[*_`#]/g, '').replace(/\s+/g, ' ').slice(0, 160)}`);
         }
@@ -3791,7 +3795,7 @@ async function runAdventureOwnerConversation(message) {
                 content: 'Owner says: ' + String(message).slice(0, 300) + '\nLive game state: ' + JSON.stringify(state).slice(0, 5000)
             }
         ], false);
-        let reply = typeof response?.content === 'string' ? response.content.trim() : '';
+        let reply = validateCompanionReply(response?.content) || 'I am online and ready to help. Ask for my current adventure status.';
         // Never let generated text claim a physical action that the bot did not execute.
         const claimsAction = /\b(?:i(?:'m| am)\s+(?:jumping|moving|running|walking|mining|gathering|crafting|following|fighting|attacking)|i\s+(?:jumped|moved|gathered|crafted|fought|attacked))\b/i.test(reply);
         const claimsProximity = /\b(?:i(?:'m| am)\s+(?:right here|at your side|with you|next to you)|i can see you)\b/i.test(reply);
@@ -3978,37 +3982,7 @@ function handleOwnerMessage(message) {
 }
 
 
-function extractOwnerMessageFromServerText(message) {
-    if (!message || !CONFIG.owner) return null;
-
-    const escaped = CONFIG.owner.replace(
-        /[.*+?^${}()|[\]\\]/g,
-        '\\$&'
-    );
-
-    // Anchored at the start of the line so other players cannot spoof the owner by typing
-    // "omarrefat7815: stop" inside their own chat message.
-    const separators = '[:：>»→➜▸▶]';
-    const tags = '(?:\\[[^\\]]*\\]\\s*)*';
-
-    const ownerPattern = new RegExp(
-        `^\\s*${tags}${escaped}\\s*${separators}\\s*(.+)$`,
-        'i'
-    );
-
-    const partyPattern = new RegExp(
-        `^\\s*Party\\s*[▸▶>»➜→:-]\\s*${tags}${escaped}\\s*${separators}\\s*(.+)$`,
-        'i'
-    );
-
-    const text = String(message).replace(/§[0-9a-fk-or]/gi, '');
-
-    const match = text.match(partyPattern) || text.match(ownerPattern);
-
-    return match && match[1]
-        ? match[1].trim()
-        : null;
-}
+// Server-rendered owner lines are parsed by chat-recognition.js.
 
 
 // ============================================
@@ -4582,7 +4556,11 @@ async function throwEnderPearl(targetName = null, source = 'BOT') {
 function registerChatEvents() {
     bot.on('chat', (sender, message) => {
         if (!sender || sender.toLowerCase() === username.toLowerCase()) return;
-        if (sender.toLowerCase() === CONFIG.owner.toLowerCase()) handleOwnerMessage(message);
+        const isOwner = isOwnerUsername(sender, CONFIG.owner);
+        if (isOwner) {
+            handleOwnerMessage(message);
+            return; // Owner commands must not also trigger public companion chatter.
+        }
         if (currentMode === 'world_explorer') runWorldExplorerConversation(sender, message, 'chat');
     });
 
@@ -4594,8 +4572,12 @@ function registerChatEvents() {
         noteWorldExplorerPlayerCount(worldExplorer, worldExplorerOnlinePlayers().length, Date.now());
         if (action === 'cancelled_probe') log('[EXPLORER] ' + name + ' joined during the empty-server check; automatic exploration cancelled.');
         else if (action === 'conversation' && currentMode === 'world_explorer') {
-            log('[EXPLORER] ' + name + ' joined. Continuing the journey while greeting them.');
-            runWorldExplorerConversation(name, '', 'join');
+            if (isOwnerUsername(name, CONFIG.owner)) {
+                log('[EXPLORER] Owner joined; companion greeting suppressed.');
+            } else {
+                log('[EXPLORER] ' + name + ' joined. Continuing the journey while greeting them.');
+                runWorldExplorerConversation(name, '', 'join');
+            }
         }
     });
 
@@ -4630,7 +4612,7 @@ function registerChatEvents() {
 
         const text = String(message).toLowerCase();
 
-        if (CONFIG.owner && text.includes(`${CONFIG.owner.toLowerCase()} invited you to a party`)) {
+        if (isOwnerPartyInvite(message, CONFIG.owner)) {
             pendingPartyInvite = true;
             acceptPartyInvite();
         }
@@ -4656,7 +4638,7 @@ function registerChatEvents() {
             log('[BOT] Party ended.');
         }
 
-        const ownerMessage = extractOwnerMessageFromServerText(message);
+        const ownerMessage = extractOwnerCommand(message, CONFIG.owner);
         if (ownerMessage) handleOwnerMessage(ownerMessage);
     });
 }

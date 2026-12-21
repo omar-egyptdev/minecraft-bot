@@ -214,7 +214,9 @@ test('players joining during the probe cancel auto-exploration; joins during a j
     assert.match(app, /bot\.on\('playerJoined'/);
     assert.match(app, /worldExplorerPlayerJoined\(worldExplorer, Date\.now\(\)\)/);
     assert.match(app, /runWorldExplorerConversation\(name, '', 'join'\)/);
+    assert.match(app, /if \(isOwner\) \{\s*handleOwnerMessage\(message\);\s*return/);
     assert.match(app, /if \(currentMode === 'world_explorer'\) runWorldExplorerConversation\(sender, message, 'chat'\)/);
+    assert.match(app, /if \(isOwnerUsername\(name, CONFIG\.owner\)\)/);
 });
 
 test('World Explorer keeps safe navigation running independently of player conversation and never enters combat', () => {
@@ -224,7 +226,7 @@ test('World Explorer keeps safe navigation running independently of player conve
     assert.match(app, /function startWorldExplorerJourneyPlan\(\)/);
     assert.match(app, /callCloudflareAI\(\[/);
     assert.match(app, /Safe local pathfinding will validate it/);
-    assert.match(app, /I have explored this area\. I am setting off in a new direction/);
+    assert.match(app, /This survey is complete\. I am planning another safe route/);
     assert.match(app, /currentMode === 'adventure' \|\| currentMode === 'world_explorer'/);
     assert.match(app, /currentMode === 'adventure' \|\| currentMode === 'world_explorer' \|\| !AI_ENABLED/);
 });
@@ -292,6 +294,21 @@ test('World Explorer suppresses duplicate chat and describes its real movement s
     assert.match(app, /previousReply\?\.text === reply/);
     assert.match(app, /waiting for a safe walkable route/);
     assert.match(app, /never claim to be walking, admiring scenery, seeing a biome/);
+});
+
+test('World Explorer sends no speculative fallback chat when AI fails and respects emergency stop', () => {
+    assert.match(app, /currentMode !== 'world_explorer' \|\| emergencyStopped/);
+    assert.match(app, /Discarded an empty or ungrounded companion reply/);
+    assert.doesNotMatch(app, /Sorry, I missed that\. I am still exploring/);
+    assert.doesNotMatch(app, /Hey ' \+ sender \+ '! I am out exploring/);
+    assert.doesNotMatch(app, /I am still following the safe route I found/);
+    assert.match(app, /Suppressed a repeated companion reply/);
+});
+
+test('companion chat is filtered for unsupported movement and world-state claims', () => {
+    assert.match(app, /validateCompanionReply\(response\?\.content\)/);
+    assert.match(app, /I do not have a confirmed reply for that request/);
+    assert.match(app, /This survey is complete\. I am planning another safe route/);
 });
 
 test('World Explorer answers stuck and waypoint questions from actual navigation state', () => {
